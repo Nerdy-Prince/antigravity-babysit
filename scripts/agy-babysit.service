@@ -1,0 +1,15 @@
+[Unit]
+Description=Antigravity Babysit Daemon (Auto-Recovery & Model Failover Watchdog)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/env node __BIN__ daemon
+Restart=always
+RestartSec=2
+Environment=HOME=%h
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=default.target

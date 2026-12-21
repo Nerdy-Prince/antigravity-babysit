@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Babysit · Antigravity Session Watchdog</title>
+  <link rel="icon" type="image/svg+xml" href="./nerdy-prince-mark.svg" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="aurora" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand__icon">
+          <img src="./nerdy-prince-mark.svg" alt="Nerdy Prince mark" width="34" height="34" />
+        </div>
+        <div class="brand__text">
+          <span class="brand__title">Babysit</span>
+          <span class="brand__sub">by Nerdy Prince · Antigravity</span>
+        </div>
+        <span class="version-pill" id="versionPill">v1.0.0</span>
+      </div>
+
+      <nav class="nav" aria-label="Primary">
+        <button class="nav__item is-active" data-view="overview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Overview</span>
+        </button>
+        <button class="nav__item" data-view="sessions">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 0 10 10"/><path d="M12 6v6l4 2"/><path d="M19 3v5h-5"/></svg>
+          <span>Babysat Sessions</span>
+          <span class="nav__badge" id="sessionCountBadge">0</span>
+        </button>
+        <button class="nav__item" data-view="models">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
+          <span>Model Failover</span>
+        </button>
+        <button class="nav__item" data-view="activity">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          <span>Live Activity</span>
+        </button>
+        <button class="nav__item" data-view="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1Z"/></svg>
+          <span>Settings</span>
+        </button>
+      </nav>
+
+      <div class="sidebar__footer">
+        <div class="net-card" id="netCard">
+          <div class="net-card__row">
+            <span class="pulse-dot" id="netDot"></span>
+            <span class="net-card__label" id="netLabel">Checking network…</span>
+          </div>
+          <div class="net-card__meta" id="netMeta">Probing gateway &amp; internet</div>
+          <div class="net-card__metrics">
+            <span id="netGwLatency">GW —</span>
+            <span id="netInetLatency">NET —</span>
+          </div>
+        </div>
+        <button class="btn btn--ghost btn--sm sidebar__btn" id="retryProbeBtn">Re-probe Now</button>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar__left">
+          <h1 class="page-title" id="pageTitle">Overview</h1>
+          <span class="daemon-badge" id="daemonBadge"><span class="dot"></span> Daemon Online</span>
+        </div>
+        <div class="topbar__right">
+          <div class="conn-pill" id="sseStatus"><span class="dot"></span> Live stream</div>
+          <button class="btn btn--primary" id="addSessionBtn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+            Babysit a Session
+          </button>
+        </div>
+      </header>
+
+      <div class="content">
+        <!-- OVERVIEW VIEW -->
+        <section class="view is-active" id="view-overview">
+          <div class="hero-banner">
+            <div class="hero-banner__copy">
+              <span class="eyebrow">Autonomous Stability Layer</span>
+              <h2>Keep every critical Antigravity session alive — even through outages &amp; power cuts.</h2>
+              <p>Babysit watches your selected sessions, detects interruptions instantly via hooks and SQLite telemetry, waits for connectivity to recover, then resumes the exact conversation — always prioritizing your original primary model and failing over only when necessary.</p>
+            </div>
+            <div class="hero-banner__art" aria-hidden="true">
+              <div class="orbit orbit--1"></div>
+              <div class="orbit orbit--2"></div>
+              <div class="orbit-core">
+                <img src="./nerdy-prince-mark.svg" alt="" width="54" height="54" />
+              </div>
+            </div>
+          </div>
+
+          <div class="kpi-grid">
+            <article class="kpi-card">
+              <div class="kpi-card__head"><span>Active Babysat</span><span class="kpi-icon kpi-icon--violet">👁</span></div>
+              <div class="kpi-card__value" id="kpiActive">0</div>
+              <div class="kpi-card__sub" id="kpiActiveSub">0 total tracked sessions</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-card__head"><span>Auto-Recoveries</span><span class="kpi-icon kpi-icon--emerald">⚡</span></div>
+              <div class="kpi-card__value" id="kpiRecoveries">0</div>
+              <div class="kpi-card__sub" id="kpiRecoveriesSub">0 network outages handled</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-card__head"><span>Model Failovers</span><span class="kpi-icon kpi-icon--amber">↻</span></div>
+              <div class="kpi-card__value" id="kpiFailovers">0</div>
+              <div class="kpi-card__sub" id="kpiFailoversSub">0 primary restorations</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-card__head"><span>Connectivity</span><span class="kpi-icon kpi-icon--cyan">🛰</span></div>
+              <div class="kpi-card__value" id="kpiNet">—</div>
+              <div class="kpi-card__sub" id="kpiNetSub">Gateway &amp; internet status</div>
+            </article>
+          </div>
+
+          <div class="overview-grid">
+            <div class="panel">
+              <div class="panel__head">
+                <div>
+                  <h3>Babysat Sessions</h3>
+                  <p class="muted">Live health and recovery state of monitored conversations</p>
+                </div>
+                <button class="btn btn--secondary btn--sm" data-goto="sessions">Manage all</button>
+              </div>
+              <div id="overviewSessions" class="session-list"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel__head">
+                <div>
+                  <h3>Recent Activity</h3>
+                  <p class="muted">Real-time watchdog events</p>
+                </div>
+                <button class="btn btn--secondary btn--sm" data-goto="activity">Full log</button>
+              </div>
+              <div id="overviewActivity" class="activity-feed"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SESSIONS VIEW -->
+        <section class="view" id="view-sessions">
+          <div class="section-bar">
+            <div class="tabs" id="appTabs">
+              <button class="tab is-active" data-app="antigravity">Antigravity 2.0</button>
+              <button class="tab" data-app="antigravity-cli">CLI</button>
+              <button class="tab" data-app="antigravity-ide">IDE</button>
+            </div>
+            <div class="section-bar__actions">
+              <input type="search" class="input" id="convSearch" placeholder="Filter conversations by title or ID…" />
+              <button class="btn btn--secondary" id="refreshConvsBtn">Refresh List</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel__head">
+              <div>
+                <h3>Select a Conversation to Babysit</h3>
+                <p class="muted">Pick any existing Antigravity session — Babysit resumes it in-place preserving full history.</p>
+              </div>
+              <span class="badge" id="discoveredCount">0 found</span>
+            </div>
+            <div class="conv-table-wrap">
+              <table class="data-table" id="conversationsTable">
+                <thead>
+                  <tr>
+                    <th>Conversation</th>
+                    <th>State</th>
+                    <th>Steps</th>
+                    <th>Updated</th>
+                    <th>Babysit</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="conversationsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel mt-24">
+            <div class="panel__head">
+              <div>
+                <h3>Active Babysit Queue</h3>
+                <p class="muted">Sessions currently protected by the autonomous recovery engine</p>
+              </div>
+            </div>
+            <div id="managedSessions" class="managed-grid"></div>
+          </div>
+        </section>
+
+        <!-- MODELS VIEW -->
+        <section class="view" id="view-models">
+          <div class="panel">
+            <div class="panel__head">
+              <div>
+                <h3>Available Models &amp; Live Probing</h3>
+                <p class="muted">Babysit always tries the session's primary model first, then falls back down your ordered list.</p>
+              </div>
+              <button class="btn btn--secondary btn--sm" id="refreshModelsBtn">Refresh Catalog</button>
+            </div>
+            <div class="model-grid" id="modelGrid"></div>
+          </div>
+        </section>
+
+        <!-- ACTIVITY VIEW -->
+        <section class="view" id="view-activity">
+          <div class="panel">
+            <div class="panel__head">
+              <div>
+                <h3>Live Watchdog Activity</h3>
+                <p class="muted">Streamed via Server-Sent Events from the daemon</p>
+              </div>
+              <div class="filter-row" id="activityFilters">
+                <button class="chip is-active" data-level="">All</button>
+                <button class="chip" data-level="success">Success</button>
+                <button class="chip" data-level="warn">Warnings</button>
+                <button class="chip" data-level="error">Errors</button>
+              </div>
+            </div>
+            <div id="fullActivity" class="activity-feed activity-feed--full"></div>
+          </div>
+        </section>
+
+        <!-- SETTINGS VIEW -->
+        <section class="view" id="view-settings">
+          <form class="settings-grid" id="settingsForm">
+            <div class="panel">
+              <div class="panel__head">
+                <div>
+                  <h3>Recovery &amp; Watchdog</h3>
+                  <p class="muted">Core behaviour of the autonomous babysitter</p>
+                </div>
+              </div>
+              <div class="form-grid">
+                <label class="field">
+                  <span>Check interval (ms)</span>
+                  <input class="input" type="number" name="engine.checkIntervalMs" min="1000" step="500" />
+                </label>
+                <label class="field">
+                  <span>Probe interval (ms)</span>
+                  <input class="input" type="number" name="probe.intervalMs" min="2000" step="1000" />
+                </label>
+                <label class="field">
+                  <span>Base backoff (ms)</span>
+                  <input class="input" type="number" name="engine.baseBackoffMs" min="1000" step="1000" />
+                </label>
+                <label class="field">
+                  <span>Max backoff (ms)</span>
+                  <input class="input" type="number" name="engine.maxBackoffMs" min="5000" step="5000" />
+                </label>
+                <label class="field">
+                  <span>Max concurrent recoveries</span>
+                  <input class="input" type="number" name="engine.maxConcurrency" min="1" max="8" />
+                </label>
+                <label class="field">
+                  <span>Primary re-probe interval (ms)</span>
+                  <input class="input" type="number" name="engine.primaryReprobeMs" min="10000" step="5000" />
+                </label>
+                <label class="field">
+                  <span>Model cooldown (ms)</span>
+                  <input class="input" type="number" name="engine.modelCooldownMs" min="5000" step="5000" />
+                </label>
+                <label class="field">
+                  <span>Turn timeout (seconds)</span>
+                  <input class="input" type="number" name="engine.turnTimeoutSec" min="60" step="30" />
+                </label>
+              </div>
+              <div class="toggle-list">
+                <label class="toggle-row">
+                  <div>
+                    <strong>Primary-First Policy</strong>
+                    <span>Always attempt the session's original primary model before failover</span>
+                  </div>
+                  <input type="checkbox" name="recovery.primaryFirst" class="switch" />
+                </label>
+                <label class="toggle-row">
+                  <div>
+                    <strong>Auto-Restore Primary Model</strong>
+                    <span>Periodically probe primary while on fallback and restore it when healthy</span>
+                  </div>
+                  <input type="checkbox" name="recovery.autoRestorePrimary" class="switch" />
+                </label>
+                <label class="toggle-row">
+                  <div>
+                    <strong>Watch SQLite Conversation Telemetry</strong>
+                    <span>Detect new error steps automatically without requiring hooks</span>
+                  </div>
+                  <input type="checkbox" name="engine.monitorConversations" class="switch" />
+                </label>
+                <label class="toggle-row">
+                  <div>
+                    <strong>Require External Internet Probe</strong>
+                    <span>Wait for external connectivity checks, not just local gateway</span>
+                  </div>
+                  <input type="checkbox" name="probe.requireInternet" class="switch" />
+                </label>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel__head">
+                <div>
+                  <h3>Gateway, Proxy &amp; Defaults</h3>
+                  <p class="muted">Network health targets and fallback model ordering</p>
+                </div>
+              </div>
+              <div class="form-grid">
+                <label class="field field--full">
+                  <span>Gateway Health URL</span>
+                  <input class="input" type="url" name="probe.gatewayUrl" placeholder="http://127.0.0.1:20128" />
+                </label>
+                <label class="field field--full">
+                  <span>Optional HTTP/SOCKS Proxy (leave blank for system default)</span>
+                  <input class="input" type="text" name="probe.proxyUrl" placeholder="http://127.0.0.1:9061" />
+                </label>
+                <label class="field field--full">
+                  <span>Default fallback models (comma-separated)</span>
+                  <input class="input" type="text" name="fallbacksText" placeholder="SD/deepseek/deepseek-v4.1-flash-1214:free, SD/deepseek/deepseek-v4.1-flash" />
+                </label>
+                <label class="field field--full">
+                  <span>Default Continuation Prompt</span>
+                  <textarea class="input textarea" rows="4" name="recovery.defaultContinuationPrompt"></textarea>
+                </label>
+              </div>
+              <div class="toggle-list">
+                <label class="toggle-row">
+                  <div>
+                    <strong>Skip Permission Prompts on Recovery</strong>
+                    <span>Pass --dangerously-skip-permissions when resuming unattended</span>
+                  </div>
+                  <input type="checkbox" name="recovery.preferSkipPermissions" class="switch" />
+                </label>
+              </div>
+
+              <div class="settings-actions">
+                <button type="submit" class="btn btn--primary">Save Configuration</button>
+                <button type="button" class="btn btn--secondary" id="exportConfigBtn">Export JSON</button>
+              </div>
+            </div>
+          </form>
+        </section>
+      </div>
+
+      <footer class="np-footer">
+        <span>Antigravity Babysit — engineered by <strong>Nerdy Prince</strong></span>
+        <span class="np-footer__links">
+          <a href="https://github.com/Nerdy-Prince/antigravity-babysit" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+          <span aria-hidden="true">·</span>
+          <a href="https://github.com/Nerdy-Prince" target="_blank" rel="noopener noreferrer">github.com/Nerdy-Prince</a>
+          <span aria-hidden="true">·</span>
+          <a href="https://x.com/Nerdy_Prince1" target="_blank" rel="noopener noreferrer">@Nerdy_Prince1</a>
+        </span>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Add Session Modal -->
+  <div class="modal-backdrop" id="sessionModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal__head">
+        <div>
+          <h3 id="modalTitle">Enable Babysit for Session</h3>
+          <p class="muted" id="modalSub">Configure primary model priority, fallbacks, and recovery options</p>
+        </div>
+        <button class="icon-btn" id="closeModalBtn" aria-label="Close">✕</button>
+      </div>
+      <form id="sessionForm" class="modal__body">
+        <input type="hidden" name="id" />
+        <input type="hidden" name="conversationId" />
+        <div class="form-grid">
+          <label class="field field--full">
+            <span>Session Title</span>
+            <input class="input" type="text" name="title" required placeholder="e.g. Aron Trading Bot Overnight Build" />
+          </label>
+          <label class="field">
+            <span>Conversation ID</span>
+            <input class="input" type="text" name="conversationIdDisplay" readonly />
+          </label>
+          <label class="field">
+            <span>Antigravity Target</span>
+            <select class="input" name="appDataDir">
+              <option value="antigravity">Antigravity 2.0 (GUI)</option>
+              <option value="antigravity-cli">CLI</option>
+              <option value="antigravity-ide">IDE</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Primary Base Model (highest priority)</span>
+            <input class="input" type="text" name="primaryModel" list="modelSuggestions" placeholder="e.g. deepseekV4.1flash/deepseek-v4.1-flash:free" />
+          </label>
+          <label class="field">
+            <span>Fallback Models (comma-separated, tried in order)</span>
+            <input class="input" type="text" name="fallbackModelsText" placeholder="SD/deepseek/deepseek-v4.1-flash-1214:free, SD/deepseek/deepseek-v4.1-flash" />
+          </label>
+          <label class="field field--full">
+            <span>Workspace Path (optional, added via --add-dir)</span>
+            <input class="input" type="text" name="workspacePath" placeholder="/home/user/projects/my-app" />
+          </label>
+          <label class="field field--full">
+            <span>Custom Continuation Prompt (leave empty for default)</span>
+            <textarea class="input textarea" rows="3" name="continuationPrompt" placeholder="Leave default to resume automatically from the exact interruption point…"></textarea>
+          </label>
+          <label class="field">
+            <span>Max Recoveries / Hour</span>
+            <input class="input" type="number" name="maxRecoveriesPerHour" min="1" max="100" value="20" />
+          </label>
+          <label class="field">
+            <span>Reasoning Effort Override (optional)</span>
+            <select class="input" name="effort">
+              <option value="">Inherit</option>
+              <option value="low">low</option>
+              <option value="medium">medium</option>
+              <option value="high">high</option>
+              <option value="xhigh">xhigh</option>
+              <option value="max">max</option>
+            </select>
+          </label>
+        </div>
+        <label class="toggle-row mt-16">
+          <div>
+            <strong>Skip permission prompts during auto-recovery</strong>
+            <span>Lets the resumed turn finish unattended without waiting for approval</span>
+          </div>
+          <input type="checkbox" name="skipPermissions" class="switch" />
+        </label>
+        <datalist id="modelSuggestions"></datalist>
+        <div class="modal__foot">
+          <button type="button" class="btn btn--secondary" id="cancelModalBtn">Cancel</button>
+          <button type="submit" class="btn btn--primary">Save &amp; Enable Babysit</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <div class="np-watermark" id="npWatermark" aria-label="Made by Nerdy Prince">
+    <!-- NP_WATERMARK -->
+  </div>
+
+  
+
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>

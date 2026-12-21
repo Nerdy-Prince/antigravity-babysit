@@ -1,0 +1,41 @@
+{
+  "name": "antigravity-babysit",
+  "version": "1.0.0",
+  "private": false,
+  "description": "Autonomous Babysit Daemon for Antigravity sessions \u2014 automatic crash/network/power recovery, model failover with primary restoration, live web dashboard, and Antigravity plugin hooks.",
+  "type": "module",
+  "author": "Nerdy Prince <https://github.com/Nerdy-Prince> (https://x.com/Nerdy_Prince1)",
+  "homepage": "https://github.com/Nerdy-Prince/antigravity-babysit",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Nerdy-Prince/antigravity-babysit.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Nerdy-Prince/antigravity-babysit/issues"
+  },
+  "bin": {
+    "agy-babysit": "bin/agy-babysit.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node bin/agy-babysit.mjs daemon",
+    "dashboard": "node bin/agy-babysit.mjs dashboard",
+    "test": "node --test test/*.test.mjs",
+    "lint": "node --check bin/agy-babysit.mjs src/server.mjs src/engine.mjs src/store.mjs src/probe.mjs src/agy.mjs src/agy-cli.mjs src/models.mjs src/events.mjs src/config.mjs src/install.mjs src/branding.mjs hooks/bridge.mjs ui/app.mjs plugin/mcp/babysit-mcp.mjs"
+  },
+  "license": "MIT",
+  "keywords": [
+    "antigravity",
+    "agy",
+    "babysit",
+    "watchdog",
+    "failover",
+    "auto-recovery",
+    "session-manager",
+    "iran",
+    "unstable-network",
+    "nerdy-prince"
+  ]
+}

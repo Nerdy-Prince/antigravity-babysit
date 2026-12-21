@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "babysit": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/mcp/babysit-mcp.mjs"]
+    }
+  }
+}

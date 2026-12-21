@@ -1,0 +1,15 @@
+{
+  "name": "antigravity-babysit",
+  "displayName": "Antigravity Babysit",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "Nerdy Prince",
+    "url": "https://github.com/Nerdy-Prince"
+  },
+  "homepage": "https://github.com/Nerdy-Prince/antigravity-babysit",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Nerdy-Prince/antigravity-babysit"
+  },
+  "description": "Keep Antigravity sessions alive across network drops, power cuts, and model rate limits with autonomous recovery, primary-first failover, and a one-click Babysit panel."
+}
