@@ -13,6 +13,29 @@ function flag(name, fallback = null) {
   return true;
 }
 
+function flagAll(name) {
+  const out = [];
+  for (let i = 1; i < args.length; i++) {
+    if (args[i] === name && i + 1 < args.length && !args[i + 1].startsWith('-')) {
+      out.push(args[i + 1]);
+    }
+  }
+  return out;
+}
+
+function parseDurationSec(raw) {
+  const s = String(raw || '').trim();
+  if (/^\d+(\.\d+)?$/.test(s)) return Number(s);
+  const m = s.match(/^\+?(\d+(?:\.\d+)?)\s*(s|sec|secs|seconds?|m|min|mins|minutes?|h|hr|hrs|hours?|d|days?)$/i);
+  if (!m) return 0;
+  const n = Number(m[1]);
+  const u = m[2].toLowerCase();
+  if (u.startsWith('m')) return n * 60;
+  if (u.startsWith('h')) return n * 3600;
+  if (u.startsWith('d')) return n * 86400;
+  return n;
+}
+
 function openBrowser(url) {
   try {
     const p = spawn('xdg-open', [url], { detached: true, stdio: 'ignore' });
@@ -108,6 +131,27 @@ Usage:
 
   agy-babysit signal <conversationId> --cause <reason> [--error <msg>]
       Send an interruption signal to the daemon (used by hooks/scripts)
+
+Queue commands:
+  agy-babysit queue list
+      List all scheduled queue items
+
+  agy-babysit queue add --title "..." --action send_message|create_session|babysit_session|recover_session
+      [--target <conversationId>] [--message "..." | repeatable --message]
+      [--after <convId>[,<convId>...]] [--after-mode all|any]
+      [--after-item <queueItemId>[,<queueItemId>...]]
+      [--delay 30s] [--at "2026-12-23 09:00"] [--model <modelId>] [--project <projectId>]
+      [--max-attempts 3] [--priority 0] [--babysit]
+      Create a queue item (waits for sessions/items to finish, then sends message/creates session)
+
+  agy-babysit queue cancel <id | --all>
+      Cancel one or all active queue items
+
+  agy-babysit queue run <id>
+      Force-run a queue item immediately
+
+  agy-babysit queue remove <id>
+      Remove a queue item from state
 `);
 }
 
@@ -280,6 +324,106 @@ async function main() {
     });
     console.log(JSON.stringify(res));
     return;
+  }
+
+  if (cmd === 'queue') {
+    const sub = args[1] || 'list';
+    if (sub === 'list') {
+      const data = await cliRequest('/api/queue');
+      if (!data.items || data.items.length === 0) {
+        console.log('Queue is empty.');
+        return;
+      }
+      for (const item of data.items) {
+        const target = item.action?.conversationId || item.actionState?.createdConversationId ? ` target=${(item.action?.conversationId || item.actionState?.createdConversationId).slice(0, 8)}` : '';
+        console.log(`${item.id}  [${item.status}]  ${item.title}${target}`);
+        console.log(`    trigger: ${item.triggerHuman || item.trigger?.type}  |  action: ${item.actionHuman || item.action?.type}  |  attempts: ${item.attempts || 0}/${item.maxAttempts || 3}`);
+        if (item.lastError) console.log(`    last error: ${String(item.lastError).slice(0, 140)}`);
+      }
+      return;
+    }
+    if (sub === 'add') {
+      const messages = flagAll('--message');
+      const singleMsg = flag('--message', null);
+      if (messages.length === 0 && singleMsg && typeof singleMsg === 'string') messages.push(singleMsg);
+      const afterRaw = flag('--after', '') || '';
+      const afterIds = String(afterRaw).split(',').map((s) => s.trim()).filter(Boolean);
+      const fromItemRaw = flag('--after-item', '') || '';
+      const fromItemIds = String(fromItemRaw).split(',').map((s) => s.trim()).filter(Boolean);
+      const target = flag('--target', '') || '';
+      const actionType = flag('--action', '') || (target ? 'send_message' : 'create_session');
+      const delay = flag('--delay', '') || '';
+      const at = flag('--at', '') || '';
+      let triggerType = 'manual';
+      if (afterIds.length > 0) triggerType = afterIds.length > 1 || flag('--after-mode', 'all') === 'any' ? 'after_sessions' : 'after_session';
+      else if (fromItemIds.length > 0) triggerType = 'after_queue_item';
+      else if (at) triggerType = 'at_time';
+      else if (delay) triggerType = 'after_delay';
+
+      const payload = {
+        title: flag('--title', '') || (messages[0] ? `Message: ${String(messages[0]).slice(0, 42)}` : 'Queued task'),
+        description: flag('--description', '') || '',
+        priority: Number(flag('--priority', 0)) || 0,
+        maxAttempts: Number(flag('--max-attempts', 3)) || 3,
+        trigger: {
+          type: triggerType,
+          conversationIds: afterIds,
+          mode: flag('--after-mode', 'all') === 'any' ? 'any' : 'all',
+          fromItemIds,
+          delaySec: delay ? parseDurationSec(delay) : 0,
+          at,
+        },
+        action: {
+          type: actionType,
+          conversationId: target,
+          title: flag('--session-title', '') || flag('--title', '') || '',
+          projectId: flag('--project', '') || '',
+          model: flag('--model', '') || '',
+          messages,
+          stepDelaySec: Number(flag('--step-delay', 3)) || 0,
+          skipPermissions: Boolean(flag('--skip-permissions', false)),
+          babysit: Boolean(flag('--babysit', false)),
+          allowWhileRunning: Boolean(flag('--allow-while-running', false)),
+        },
+      };
+      const res = await cliRequest('/api/queue', { method: 'POST', body: JSON.stringify(payload) });
+      console.log(`Queued: ${res.item.id} (${res.item.title}) [${res.item.status}]`);
+      return;
+    }
+    if (sub === 'cancel') {
+      const id = args[2];
+      if (!id || id === '--all') {
+        const data = await cliRequest('/api/queue');
+        let c = 0;
+        for (const item of data.items || []) {
+          if (!['done', 'failed', 'cancelled'].includes(item.status)) {
+            await cliRequest(`/api/queue/${item.id}/cancel`, { method: 'POST' });
+            c++;
+          }
+        }
+        console.log(`Cancelled ${c} queue item(s).`);
+        return;
+      }
+      const res = await cliRequest(`/api/queue/${id}/cancel`, { method: 'POST' });
+      console.log(`Cancelled: ${res.item.id} (${res.item.title})`);
+      return;
+    }
+    if (sub === 'run' || sub === 'retry') {
+      const id = args[2];
+      if (!id) { console.error(`Usage: agy-babysit queue ${sub} <queueItemId>`); process.exit(1); }
+      const res = await cliRequest(`/api/queue/${id}/run`, { method: 'POST' });
+      console.log(`Queued for immediate run: ${res.item.id} (${res.item.title})`);
+      return;
+    }
+    if (sub === 'remove') {
+      const id = args[2];
+      if (!id) { console.error('Usage: agy-babysit queue remove <queueItemId>'); process.exit(1); }
+      await cliRequest(`/api/queue/${id}`, { method: 'DELETE' });
+      console.log(`Removed ${id}`);
+      return;
+    }
+    console.error(`Unknown queue subcommand: ${sub}`);
+    process.exit(1);
   }
 
   if (cmd === 'install-plugin') {

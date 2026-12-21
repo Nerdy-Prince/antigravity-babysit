@@ -13,6 +13,7 @@
 نگهبان خودکار برای سشن‌های **آنتی‌گرویتی** — وقتی وسط کار نت قطع می‌شود، برق می‌رود، فیلترشکن می‌افتد یا مدل‌ها `429` / `503` می‌دهند، به محض بازگشت شرایط همان سشن را **در جای خودش** ادامه می‌دهد.
 
 - **سشن خاص را به حالت Babysit ببرید**
+- **صف و زنجیرهٔ سشن‌ها (Queue)** — پیام یا سشن جدید را زمان‌بندی کنید تا بعد از تمام شدن یک یا چند سشن (ALL/ANY)، بعد از تأخیر، در زمان مقرر، یا پس از آیتم‌های دیگر صف اجرا شود — هم از داشبورد، هم از CLI و هم مستقیم توسط ایجنت داخل سشن با ابزارهای `queue_*` MCP
 - **اولویت مطلق مدل اولیهٔ خودتان (Primary-First)**
 - **Failover خودکار در صورت خطای مدل + بازگشت خودکار به مدل اصلی پس از سلامت**
 - **ادامهٔ درجا با حفظ کامل تاریخچه (`agy --conversation`)**
@@ -51,6 +52,32 @@ agy-babysit add <conversationId> \
 ```
 
 برای مستندات کامل انگلیسی و فارسی به [README.md](./README.md) مراجعه کنید.
+
+## صف سشن‌ها (Queue)
+
+می‌توانید به یک سشن پیام بفرستید یا یک سشن جدید بسازید تا **بعد از تمام شدن سشن(های) دیگر**، بعد از تأخیر، یا در یک ساعت مشخص شروع شود:
+
+```sh
+# بعد از تمام شدن سشن A و B، پیام به سشن C فرستاده شود
+agy-babysit queue add --title "Follow-up analysis" \
+  --after <convIdA>,<convIdB> --after-mode all \
+  --action send_message --target <convIdC> \
+  --message "هر دو سشن تمام شدند؛ حالا خلاصهٔ نهایی را بنویس."
+
+# بعد از تمام شدن سشن A، یک سشن جدید با پیام اول ساخته و Babysit روی آن فعال شود
+agy-babysit queue add --title "Phase 2" --after <convIdA> \
+  --action create_session --session-title "Phase 2" --babysit \
+  --message "فاز دوم را با خروجی فاز قبل شروع کن."
+
+# بعد از ۱۰ دقیقه / در زمان مشخص
+agy-babysit queue add --title "Check later" --delay 10m --target <convId> --message "وضعیت را چک کن."
+agy-babysit queue list
+agy-babysit queue run <id>
+agy-babysit queue cancel <id|--all>
+```
+
+داخل داشبورد → تب **Queue**، داخل پنل Babysit → تب **Queue**، یا مستقیم توسط ایجنت در هر سشن با ابزارهای MCP:
+`queue_add`, `queue_list`, `queue_cancel`, `queue_run_now`, `queue_update`, `queue_remove`.
 
 ## مجوز
 

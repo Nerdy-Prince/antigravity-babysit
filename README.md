@@ -69,6 +69,31 @@ agy-babysit add <conversationId> \
 
 آدرس داشبورد: **http://127.0.0.1:4789**
 
+### صف سشن‌ها (Queue) — شروع خودکار سشن یا ارسال پیام بعد از پایان سشن‌ها
+
+با Queue می‌توانید پیام یا سشن جدیدی را طوری زمان‌بندی کنید که **بعد از idle/تمام شدن یک یا چند سشن** (حالت `all` یا `any`)، بعد از تأخیر، در زمان مشخص، یا بعد از آیتم‌های قبلی صف اجرا شود. ارسال پیام از طریق Language Server آنتی‌گرویتی (`SendUserCascadeMessage`) و ساخت سشن از طریق (`CreateConversation`) انجام می‌شود و در صورت نیاز به CLI برمی‌گردد.
+
+```bash
+# After sessions A and B finish, send a message to session C
+agy-babysit queue add --title "Follow-up analysis" \
+  --after <convIdA>,<convIdB> --after-mode all \
+  --action send_message --target <convIdC> \
+  --message "Both sessions finished — write the final summary."
+
+# After A finishes, create a new session with prompt and enable Babysit
+agy-babysit queue add --title "Phase 2" --after <convIdA> \
+  --action create_session --session-title "Phase 2" --babysit \
+  --message "Start phase 2 using phase 1's outputs."
+
+agy-babysit queue list
+agy-babysit queue run <id>
+agy-babysit queue cancel <id | --all>
+```
+
+- **Agent access:** MCP tools `queue_add`, `queue_list`, `queue_cancel`, `queue_run_now`, `queue_update`, `queue_remove` — any agent inside a session can schedule or inspect queues directly.
+- **UI:** Dashboard → **Queue** tab, and the in-app Babysit panel → **Queue** tab / **Queue Message** quick form.
+- **Reliability:** crash-safe step progress, retry with backoff, network gating via the Babysit prober, and dependency chaining between queue items.
+
 ---
 
 ## English

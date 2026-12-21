@@ -13,6 +13,8 @@ const EMPTY_STATE = () => ({
     version: '1.0.0',
   },
   sessions: {},
+  queues: {},
+  queueRuns: [],
   modelCooldowns: {},
   events: [],
   stats: {
@@ -20,6 +22,8 @@ const EMPTY_STATE = () => ({
     totalFailovers: 0,
     totalPrimaryRestorations: 0,
     totalNetworkOutages: 0,
+    totalQueueExecuted: 0,
+    totalQueueFailed: 0,
   },
 });
 
@@ -47,6 +51,8 @@ export class StateStore {
       daemon: { ...base.daemon, ...(raw.daemon || {}) },
       stats: { ...base.stats, ...(raw.stats || {}) },
       sessions: raw.sessions && typeof raw.sessions === 'object' ? raw.sessions : {},
+      queues: raw.queues && typeof raw.queues === 'object' ? raw.queues : {},
+      queueRuns: Array.isArray(raw.queueRuns) ? raw.queueRuns : [],
       modelCooldowns: raw.modelCooldowns && typeof raw.modelCooldowns === 'object' ? raw.modelCooldowns : {},
       events: Array.isArray(raw.events) ? raw.events : [],
     };
@@ -128,6 +134,38 @@ export class StateStore {
       this.scheduleSave();
     }
     return existing || null;
+  }
+
+  // ------------------------------------------------------------------ Queue items
+
+  getQueueItem(id) {
+    return this.state.queues[id] || null;
+  }
+
+  listQueueItems() {
+    return Object.values(this.state.queues);
+  }
+
+  upsertQueueItem(item) {
+    this.state.queues[item.id] = item;
+    this.scheduleSave();
+    return item;
+  }
+
+  removeQueueItem(id) {
+    const existing = this.state.queues[id];
+    if (existing) {
+      delete this.state.queues[id];
+      this.scheduleSave();
+    }
+    return existing || null;
+  }
+
+  recordQueueRun(entry) {
+    const list = Array.isArray(this.state.queueRuns) ? this.state.queueRuns : [];
+    list.push(entry);
+    this.state.queueRuns = list.slice(-200);
+    this.scheduleSave();
   }
 
   getCooldown(model) {

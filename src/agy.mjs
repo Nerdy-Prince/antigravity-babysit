@@ -58,23 +58,137 @@ export function readDaemonHubs(geminiRoot) {
   for (const file of fs.readdirSync(dir)) {
     if (!file.endsWith('.json')) continue;
     try {
-      const data = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+      const full = path.join(dir, file);
+      const data = JSON.parse(fs.readFileSync(full, 'utf8'));
       if (data && data.httpPort && data.csrfToken) {
+        let alive = true;
+        if (data.pid) {
+          try {
+            process.kill(data.pid, 0);
+          } catch {
+            alive = false;
+          }
+        }
+        if (!alive) continue;
+        let mtimeMs = 0;
+        try {
+          mtimeMs = fs.statSync(full).mtimeMs;
+        } catch {
+          // ignore
+        }
         hubs.push({
-          file: path.join(dir, file),
+          file: full,
           pid: data.pid || null,
           httpPort: data.httpPort,
           httpsPort: data.httpsPort || null,
           csrfToken: data.csrfToken,
           lsVersion: data.lsVersion || '',
+          mtimeMs,
         });
       }
     } catch {
       // ignore partial file
     }
   }
-  hubs.sort((a, b) => (b.httpPort || 0) - (a.httpPort || 0));
+  hubs.sort((a, b) => (b.mtimeMs || 0) - (a.mtimeMs || 0) || (b.httpPort || 0) - (a.httpPort || 0));
   return hubs;
+}
+
+let _cachedHub = null;
+let _cachedHubAt = 0;
+
+export function getActiveHub({ geminiRoot, maxAgeMs = 1500 } = {}) {
+  const now = Date.now();
+  if (_cachedHub && now - _cachedHubAt < maxAgeMs) {
+    try {
+      process.kill(_cachedHub.pid, 0);
+      return _cachedHub;
+    } catch {
+      _cachedHub = null;
+    }
+  }
+  const hubs = readDaemonHubs(geminiRoot);
+  // Prefer hub advertised by current process env if present and alive
+  if (process.env.ANTIGRAVITY_LS_ADDRESS) {
+    const [h, p] = String(process.env.ANTIGRAVITY_LS_ADDRESS).split(':');
+    const port = Number(p);
+    const csrf = process.env.ANTIGRAVITY_CSRF_TOKEN || '';
+    const match = hubs.find((x) => x.httpPort === port) || (port && csrf ? { httpPort: port, csrfToken: csrf, pid: null, mtimeMs: now } : null);
+    if (match) {
+      _cachedHub = match;
+      _cachedHubAt = now;
+      return match;
+    }
+  }
+  const top = hubs[0] || null;
+  _cachedHub = top;
+  _cachedHubAt = now;
+  return top;
+}
+
+export async function callLanguageServerService(hub, method, body, timeoutMs = 8000) {
+  if (!hub) throw new Error('No active Antigravity language server hub found');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`http://127.0.0.1:${hub.httpPort}/exa.language_server_pb.LanguageServerService/${method}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Connect-Protocol-Version': '1',
+        'x-antigravity-csrf-token': hub.csrfToken,
+      },
+      body: JSON.stringify(body || {}),
+      signal: controller.signal,
+    });
+    const text = await res.text();
+    if (!res.ok) {
+      let detail = text.slice(0, 300);
+      try {
+        const parsed = JSON.parse(text);
+        detail = parsed?.message || parsed?.error || detail;
+      } catch {
+        // ignore
+      }
+      throw new Error(`LanguageServerService ${method} HTTP ${res.status}: ${detail}`);
+    }
+    return text ? JSON.parse(text) : {};
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function createConversationViaHub(hub, { title, projectId, environmentId, model, tags, prompt } = {}) {
+  const payload = {};
+  if (projectId) payload.projectId = projectId;
+  if (environmentId && projectId) payload.environmentId = environmentId;
+  if (title) payload.title = title;
+  if (Array.isArray(tags) && tags.length > 0) payload.tags = tags;
+  if (model) payload.model = model;
+  if (Array.isArray(prompt)) {
+    payload.prompt = prompt;
+  } else if (typeof prompt === 'string' && prompt.trim()) {
+    payload.prompt = [{ text: prompt.trim() }];
+  }
+  const data = await callConversationService(hub, 'CreateConversation', payload);
+  return data?.conversation || null;
+}
+
+export async function sendUserCascadeMessageViaHub(hub, { cascadeId, text, blocking = false, timeoutMs = 8000 } = {}) {
+  if (!cascadeId) throw new Error('cascadeId is required to send a message');
+  const clean = String(text ?? '').trim();
+  if (!clean) throw new Error('Message text must not be empty');
+  const payload = {
+    cascadeId,
+    items: [{ text: clean }],
+  };
+  if (blocking) payload.blocking = true;
+  const data = await callLanguageServerService(hub, 'SendUserCascadeMessage', payload, timeoutMs);
+  return { ok: true, ...data };
+}
+
+export async function getCascadeTrajectoryViaHub(hub, cascadeId, timeoutMs = 8000) {
+  return callLanguageServerService(hub, 'GetCascadeTrajectory', { cascadeId }, timeoutMs);
 }
 
 export async function callConversationService(hub, method, body, timeoutMs = 4500) {
@@ -203,43 +317,78 @@ export async function readConversationInspector(geminiRoot, appDataDir, conversa
     lastStepTs: null,
     dbMtimeMs: null,
     hasErrorMarker: false,
+    lastStepStatusNum: null,
+    lastStepIsError: false,
+    summaryStatus: null,
+    notFullyIdle: null,
+    killed: false,
+    lastModified: null,
   };
-  if (!out.dbExists) return out;
-
-  try {
-    const st = fs.statSync(dbFile);
-    out.dbSizeBytes = st.size;
-    out.dbMtimeMs = st.mtimeMs;
-  } catch {
-    // ignore
+  if (out.dbExists) {
+    try {
+      const st = fs.statSync(dbFile);
+      out.dbSizeBytes = st.size;
+      out.dbMtimeMs = st.mtimeMs;
+      out.lastModified = st.mtime.toISOString();
+    } catch {
+      // ignore
+    }
   }
 
   const sqlite = await getNodeSqlite();
-  if (!sqlite) return out;
-
-  try {
-    const db = new sqlite.DatabaseSync(dbFile, { readOnly: true });
-    try {
-      const row = db.prepare(`SELECT idx, step_type, status, error_details FROM steps ORDER BY idx DESC LIMIT 1`).get();
-      if (row) {
-        out.lastStepIdx = Number(row.idx);
-        out.lastStepType = STEP_TYPE_MAP[row.step_type] || String(row.step_type);
-        out.lastStepStatus = row.status;
-        if (row.error_details) {
-          const txt = Buffer.isBuffer(row.error_details)
-            ? row.error_details.toString('utf8')
-            : String(row.error_details);
-          out.lastStepError = txt.slice(0, 800);
-          out.hasErrorMarker = true;
+  if (sqlite) {
+    // Read summary DB flags (fast and accurate for idle/running status)
+    const summaryDbFile = path.join(geminiRoot, appDataDir, 'conversation_summaries.db');
+    if (fs.existsSync(summaryDbFile)) {
+      try {
+        const sdb = new sqlite.DatabaseSync(summaryDbFile, { readOnly: true });
+        try {
+          const srow = sdb
+            .prepare(`SELECT status, step_count, last_modified_time, not_fully_idle, killed FROM conversation_summaries WHERE conversation_id = ? LIMIT 1`)
+            .get(conversationId);
+          if (srow) {
+            out.summaryStatus = CASCADE_STATUS_LABEL[srow.status] || String(srow.status || '').replace('CASCADE_RUN_STATUS_', '').toLowerCase();
+            out.notFullyIdle = Number(srow.not_fully_idle) === 1;
+            out.killed = Number(srow.killed) === 1;
+            if (srow.last_modified_time) out.lastModified = srow.last_modified_time;
+            if (!out.dbExists && srow.step_count) out.stepCount = Number(srow.step_count) || 0;
+          }
+        } finally {
+          sdb.close();
         }
+      } catch {
+        // ignore summary read failure
       }
-      const cnt = db.prepare(`SELECT count(*) as c FROM steps`).get();
-      if (cnt) out.stepCount = Number(cnt.c) || 0;
-    } finally {
-      db.close();
     }
-  } catch {
-    // ignore read failures during write
+
+    if (out.dbExists) {
+      try {
+        const db = new sqlite.DatabaseSync(dbFile, { readOnly: true });
+        try {
+          const row = db.prepare(`SELECT idx, step_type, status, error_details FROM steps ORDER BY idx DESC LIMIT 1`).get();
+          if (row) {
+            out.lastStepIdx = Number(row.idx);
+            out.lastStepType = STEP_TYPE_MAP[row.step_type] || String(row.step_type);
+            out.lastStepStatus = row.status;
+            out.lastStepStatusNum = Number(row.status);
+            out.lastStepIsError = Number(row.status) === 8;
+            if (row.error_details) {
+              const txt = Buffer.isBuffer(row.error_details)
+                ? row.error_details.toString('utf8')
+                : String(row.error_details);
+              out.lastStepError = txt.slice(0, 800);
+              out.hasErrorMarker = true;
+            }
+          }
+          const cnt = db.prepare(`SELECT count(*) as c FROM steps`).get();
+          if (cnt) out.stepCount = Number(cnt.c) || 0;
+        } finally {
+          db.close();
+        }
+      } catch {
+        // ignore read failures during write
+      }
+    }
   }
   return out;
 }

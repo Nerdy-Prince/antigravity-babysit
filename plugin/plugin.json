@@ -11,5 +11,5 @@
     "type": "git",
     "url": "https://github.com/Nerdy-Prince/antigravity-babysit"
   },
-  "description": "Keep Antigravity sessions alive across network drops, power cuts, and model rate limits with autonomous recovery, primary-first failover, and a one-click Babysit panel."
+  "description": "Keep Antigravity sessions alive across network drops, power cuts, and model rate limits with autonomous recovery, primary-first failover, session queueing/chaining, and a one-click Babysit panel."
 }

@@ -43,13 +43,15 @@ export function installPlugin(overrideConfigDir = null) {
     path.join(assetsDir, 'logo.svg')
   );
 
-  // Copy skill
-  const skillDir = path.join(target, 'skills', 'babysit');
-  ensureDir(skillDir);
-  fs.copyFileSync(
-    path.join(PROJECT_ROOT, 'plugin', 'skills', 'babysit', 'SKILL.md'),
-    path.join(skillDir, 'SKILL.md')
-  );
+  // Copy skills (babysit + queue)
+  for (const skillName of ['babysit', 'queue']) {
+    const skillSrc = path.join(PROJECT_ROOT, 'plugin', 'skills', skillName, 'SKILL.md');
+    if (fs.existsSync(skillSrc)) {
+      const skillDir = path.join(target, 'skills', skillName);
+      ensureDir(skillDir);
+      fs.copyFileSync(skillSrc, path.join(skillDir, 'SKILL.md'));
+    }
+  }
 
   // Copy hooks folder into plugin so hooks.json can reference it cleanly
   const pluginHooksDir = path.join(target, 'hooks');

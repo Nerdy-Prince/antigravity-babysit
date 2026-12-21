@@ -8,6 +8,7 @@ import { EventBus } from './events.mjs';
 import { HealthProber } from './probe.mjs';
 import { ModelRegistry } from './models.mjs';
 import { BabysitEngine } from './engine.mjs';
+import { QueueManager } from './queue.mjs';
 import { renderBrandWatermark } from './branding.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -92,11 +93,14 @@ export async function createServer({ overrideHome = null, portOverride = null, h
   const prober = new HealthProber(config);
   const models = new ModelRegistry(config);
   const engine = new BabysitEngine({ config, store, bus, prober, models, overrideHome });
+  const queue = new QueueManager({ config, store, bus, prober, models, engine, overrideHome });
+  engine.queue = queue;
 
   // Preload models & initial probe before first request
   await models.refresh(false).catch(() => {});
   await prober.probeOnce().catch(() => {});
   engine.start();
+  queue.start();
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -105,7 +109,7 @@ export async function createServer({ overrideHome = null, portOverride = null, h
       const method = req.method || 'GET';
 
       if (pathname.startsWith('/api/')) {
-        await handleApi({ req, res, url, pathname, method, config, store, bus, prober, models, engine, overrideHome });
+        await handleApi({ req, res, url, pathname, method, config, store, bus, prober, models, engine, queue, overrideHome });
         return;
       }
 
@@ -126,6 +130,7 @@ export async function createServer({ overrideHome = null, portOverride = null, h
   return {
     server,
     engine,
+    queue,
     config,
     store,
     bus,
@@ -144,15 +149,17 @@ export async function createServer({ overrideHome = null, portOverride = null, h
     },
     async close() {
       bus.closeAll();
+      await queue.stop();
       await engine.stop();
       await new Promise((resolve) => server.close(() => resolve()));
     },
   };
 }
 
-async function handleApi({ req, res, url, pathname, method, config, store, bus, prober, models, engine, overrideHome }) {
+async function handleApi({ req, res, url, pathname, method, config, store, bus, prober, models, engine, queue, overrideHome }) {
   // GET /api/status — full dashboard payload
   if (pathname === '/api/status' && method === 'GET') {
+    const queueItems = queue.listQueueItems();
     return sendJson(res, 200, {
       ok: true,
       app: APP_NAME,
@@ -161,6 +168,8 @@ async function handleApi({ req, res, url, pathname, method, config, store, bus, 
       stats: store.state.stats,
       probe: prober.get(),
       sessions: engine.listSessions(),
+      queues: queueItems,
+      queueRuns: (store.state.queueRuns || []).slice(-40).reverse(),
       models: models.cache.models,
       modelSource: models.cache.source,
       cooldowns: store.state.modelCooldowns,
@@ -349,6 +358,83 @@ async function handleApi({ req, res, url, pathname, method, config, store, bus, 
     return sendJson(res, 200, { ok: true, ...result });
   }
 
+  // GET /api/queue — list queue items
+  if (pathname === '/api/queue' && method === 'GET') {
+    return sendJson(res, 200, {
+      ok: true,
+      items: queue.listQueueItems(),
+      runs: (store.state.queueRuns || []).slice(-40).reverse(),
+    });
+  }
+
+  // POST /api/queue — create queue item
+  if (pathname === '/api/queue' && method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const item = queue.addQueueItem(body);
+      // Trigger immediate evaluation in background
+      setTimeout(() => queue.tick().catch(() => {}), 150);
+      return sendJson(res, 201, { ok: true, item });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err?.message || String(err) });
+    }
+  }
+
+  // GET /api/queue/:id
+  if (pathname.startsWith('/api/queue/') && method === 'GET') {
+    const parts = pathname.split('/');
+    const id = parts[3];
+    const action = parts[4];
+    if (!action) {
+      const item = store.getQueueItem(id);
+      if (!item) return sendJson(res, 404, { ok: false, error: 'Queue item not found' });
+      return sendJson(res, 200, { ok: true, item: queue.decorateQueueItem(item) });
+    }
+  }
+
+  // PATCH /api/queue/:id
+  if (pathname.startsWith('/api/queue/') && method === 'PATCH') {
+    const parts = pathname.split('/');
+    const id = parts[3];
+    const body = await readBody(req);
+    try {
+      const item = queue.updateQueueItem(id, body);
+      if (!item) return sendJson(res, 404, { ok: false, error: 'Queue item not found' });
+      setTimeout(() => queue.tick().catch(() => {}), 150);
+      return sendJson(res, 200, { ok: true, item });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err?.message || String(err) });
+    }
+  }
+
+  // DELETE /api/queue/:id
+  if (pathname.startsWith('/api/queue/') && method === 'DELETE') {
+    const parts = pathname.split('/');
+    const id = parts[3];
+    const removed = queue.removeQueueItem(id);
+    if (!removed) return sendJson(res, 404, { ok: false, error: 'Queue item not found' });
+    return sendJson(res, 200, { ok: true, removed });
+  }
+
+  // POST /api/queue/:id/cancel | run | retry
+  if (pathname.startsWith('/api/queue/') && method === 'POST') {
+    const parts = pathname.split('/');
+    const id = parts[3];
+    const action = parts[4];
+    if (action === 'cancel') {
+      const item = queue.cancelQueueItem(id);
+      if (!item) return sendJson(res, 404, { ok: false, error: 'Queue item not found' });
+      return sendJson(res, 200, { ok: true, item });
+    }
+    if (action === 'run' || action === 'retry') {
+      const item = queue.runQueueItemNow(id);
+      if (!item) return sendJson(res, 404, { ok: false, error: 'Queue item not found' });
+      setTimeout(() => queue.tick().catch(() => {}), 100);
+      return sendJson(res, 200, { ok: true, item });
+    }
+    return sendJson(res, 404, { ok: false, error: `Unknown queue action: ${action}` });
+  }
+
   // GET/PUT /api/config
   if (pathname === '/api/config' && method === 'GET') {
     return sendJson(res, 200, { ok: true, config, path: getConfigPath() });
@@ -362,6 +448,7 @@ async function handleApi({ req, res, url, pathname, method, config, store, bus, 
     engine.config = merged;
     prober.config = merged;
     models.config = merged;
+    if (queue) queue.config = merged;
     bus.emit('config_updated', 'Configuration saved.', {}, 'info');
     return sendJson(res, 200, { ok: true, config: merged });
   }
@@ -387,6 +474,13 @@ async function handleApi({ req, res, url, pathname, method, config, store, bus, 
         effort: s.effort,
         mode: s.mode,
         maxRecoveriesPerHour: s.maxRecoveriesPerHour,
+      })),
+      queue: queue.listQueueItems().map((q) => ({
+        id: q.id,
+        title: q.title,
+        status: q.status,
+        trigger: q.trigger,
+        action: q.action,
       })),
     });
   }

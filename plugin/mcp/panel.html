@@ -76,6 +76,21 @@
     .footer { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--fg-faint); padding-top: 2px; }
     .footer a { color: #c4b5fd; text-decoration: none; }
     .footer a:hover { text-decoration: underline; }
+    .tabs { display: flex; gap: 6px; }
+    .tab { flex: 1; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--border); background: rgba(148,163,184,0.08); color: var(--fg-muted); font: inherit; font-weight: 600; font-size: 12px; cursor: pointer; }
+    .tab.is-active { background: rgba(139,92,246,0.2); border-color: rgba(139,92,246,0.45); color: var(--fg); }
+    .tab-count { font-family: var(--mono); font-weight: 500; opacity: 0.8; }
+    .quick-queue { padding: 10px 12px; border-radius: 12px; background: rgba(13,21,38,0.9); border: 1px solid rgba(139,92,246,0.35); display: flex; flex-direction: column; gap: 6px; }
+    .quick-queue__head { display: flex; flex-direction: column; gap: 2px; }
+    .quick-queue__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .quick-queue label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--fg-muted); }
+    .quick-input { width: 100%; box-sizing: border-box; resize: vertical; }
+    .q-card { display: flex; flex-direction: column; gap: 6px; padding: 11px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); }
+    .q-card.running { border-left: 3px solid #22d3ee; }
+    .q-card.done { border-left: 3px solid var(--success); }
+    .q-card.failed { border-left: 3px solid var(--danger); }
+    .q-msg { padding: 7px 9px; border-radius: 8px; background: rgba(7,11,20,0.55); border: 1px solid var(--border); font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+    .q-err { font-size: 11.5px; color: #fda4af; }
   </style>
 </head>
 <body>
@@ -84,7 +99,7 @@
       <div class="logo">NP</div>
       <div class="brand-txt">
         <span class="brand-title">Babysit</span>
-        <span class="brand-sub">One-click session recovery</span>
+        <span class="brand-sub">One-click session recovery &amp; queue</span>
       </div>
     </div>
     <span class="pill" id="daemonPill"><span class="dot"></span> Checking…</span>
@@ -95,19 +110,66 @@
       <div style="font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:#c4b5fd;font-weight:700">Current conversation</div>
       <div class="card-id" id="currentId">—</div>
     </div>
-    <button class="btn primary sm" id="babysitCurrentBtn">Babysit This Chat</button>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class="btn primary sm" id="babysitCurrentBtn">Babysit This Chat</button>
+      <button class="btn ghost sm" id="queueCurrentBtn" title="Queue a message after sessions finish">Queue Message</button>
+    </div>
   </div>
 
-  <div class="bar">
-    <h2>Sessions <span id="sessionCount" style="font-weight:500;font-family:var(--mono)"></span></h2>
+  <div class="tabs">
+    <button class="tab is-active" id="tabSessions" data-tab="sessions">Sessions <span id="sessionCount" class="tab-count"></span></button>
+    <button class="tab" id="tabQueue" data-tab="queue">Queue <span id="queueCount" class="tab-count"></span></button>
+  </div>
+
+  <div class="quick-queue" id="quickQueueBox" hidden>
+    <div class="quick-queue__head">
+      <strong>Quick Queue</strong>
+      <span class="card-id">Send a message after selected session(s) finish, or after delay</span>
+    </div>
+    <div class="quick-queue__grid">
+      <label>Wait for conversation ID(s) (comma-separated)
+        <input class="search quick-input" id="qqAfter" placeholder="conv-id-1, conv-id-2" />
+      </label>
+      <label>Target conversation ID (blank = create new session)
+        <input class="search quick-input" id="qqTarget" placeholder="target conv id" />
+      </label>
+      <label>Title
+        <input class="search quick-input" id="qqTitle" placeholder="Queue item title" />
+      </label>
+      <label>Delay seconds (optional)
+        <input class="search quick-input" id="qqDelay" type="number" min="0" value="0" />
+      </label>
+    </div>
+    <label style="display:block;margin-top:6px">Message
+      <textarea class="search quick-input" id="qqMessage" rows="2" placeholder="Message to send when triggered…"></textarea>
+    </label>
+    <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:8px">
+      <button class="btn ghost sm" id="qqCancelBtn">Close</button>
+      <button class="btn primary sm" id="qqSubmitBtn">Add to Queue</button>
+    </div>
+  </div>
+
+  <div class="bar" id="sessionsBar">
+    <h2>Sessions</h2>
     <div style="display:flex;gap:6px;align-items:center">
       <input type="search" class="search" id="searchInput" placeholder="Filter…" />
       <button class="btn ghost sm" id="refreshBtn" title="Refresh">↻</button>
     </div>
   </div>
 
+  <div class="bar" id="queueBar" hidden>
+    <h2>Queue</h2>
+    <div style="display:flex;gap:6px;align-items:center">
+      <input type="search" class="search" id="queueSearch" placeholder="Filter queue…" />
+      <button class="btn ghost sm" id="queueRefreshBtn" title="Refresh">↻</button>
+    </div>
+  </div>
+
   <main class="list" id="list">
     <div class="empty">Loading sessions…</div>
+  </main>
+  <main class="list" id="queueList" hidden>
+    <div class="empty">Loading queue…</div>
   </main>
 
   <div class="footer">
@@ -126,7 +188,11 @@
       currentConversationId: '',
       conversations: [],
       sessions: [],
+      queueItems: [],
+      queueRuns: [],
+      tab: 'sessions',
       filter: '',
+      queueFilter: '',
       busy: {},
       nextId: 1,
       pending: {},
@@ -280,15 +346,20 @@
       try {
         var st = await fetch('http://127.0.0.1:4789/api/status').then(function (r) { return r.json(); });
         var cv = await fetch('http://127.0.0.1:4789/api/conversations?app=antigravity&live=1').then(function (r) { return r.json(); });
+        var qd = await fetch('http://127.0.0.1:4789/api/queue').then(function (r) { return r.json(); });
         state.daemonOnline = true;
         state.sessions = st.sessions || [];
         state.conversations = cv.conversations || [];
+        state.queueItems = qd.items || [];
+        state.queueRuns = qd.runs || [];
         renderHeader();
         renderList();
+        renderQueueList();
       } catch (e) {
         state.daemonOnline = false;
         renderHeader();
         renderList();
+        renderQueueList();
       }
     }
 
@@ -368,6 +439,77 @@
       reportSize();
     }
 
+    function renderQueueList() {
+      var list = $('queueList');
+      var q = state.queueFilter.trim().toLowerCase();
+      var all = state.queueItems || [];
+      var active = all.filter(function (i) { return ['done', 'failed', 'cancelled'].indexOf(i.status) === -1; }).length;
+      $('queueCount').textContent = '(' + active + ' active / ' + all.length + ')';
+      var items = all.filter(function (i) {
+        if (!q) return true;
+        return (String(i.title || '') + ' ' + String(i.id || '') + ' ' + String(i.triggerHuman || '') + ' ' + String(i.actionHuman || '')).toLowerCase().indexOf(q) !== -1;
+      });
+      if (!items.length) {
+        list.innerHTML = '<div class="empty">No queue items yet.<br>Click <strong>Queue Message</strong> above or use the <code>queue_add</code> MCP tool.</div>';
+        reportSize();
+        return;
+      }
+      list.innerHTML = items.map(function (i) {
+        var badgeCls = i.status === 'done' ? 'ok' : i.status === 'failed' ? 'err' : i.status === 'running' ? 'info' : (i.status === 'waiting_network' || i.status === 'cancelled' ? 'warn' : '');
+        var action = i.action || {};
+        var msgs = Array.isArray(action.messages) ? action.messages : [];
+        var isTerminal = ['done', 'failed', 'cancelled'].indexOf(i.status) !== -1;
+        var cls = i.status === 'running' ? 'running' : i.status === 'done' ? 'done' : i.status === 'failed' ? 'failed' : '';
+        return '<article class="q-card ' + cls + '">' +
+          '<div class="card-row"><div class="card-title">' + esc(i.title || 'Untitled') + '</div>' +
+          '<span class="pill ' + badgeCls + '">' + esc(String(i.status || '').replace(/_/g, ' ')) + '</span></div>' +
+          '<div class="card-meta"><span class="pill info">' + esc(i.triggerHuman || i.trigger && i.trigger.type || 'manual') + '</span>' +
+          '<span class="pill">' + esc(i.actionHuman || action.type || '') + '</span></div>' +
+          (msgs.length ? '<div class="q-msg">' + esc(msgs.join('\n')) + '</div>' : '') +
+          (i.lastError ? '<div class="q-err">' + esc(String(i.lastError).slice(0, 180)) + '</div>' : '') +
+          '<div class="card-actions">' +
+            (!isTerminal ? '<button class="btn primary sm" data-qact="run" data-qid="' + esc(i.id) + '">Run Now</button>' : '<button class="btn ghost sm" data-qact="run" data-qid="' + esc(i.id) + '">Run Again</button>') +
+            (!isTerminal ? '<button class="btn ghost sm" data-qact="cancel" data-qid="' + esc(i.id) + '">Cancel</button>' : '') +
+            '<button class="btn danger sm" data-qact="remove" data-qid="' + esc(i.id) + '">✕</button>' +
+          '</div></article>';
+      }).join('');
+      list.querySelectorAll('[data-qact]').forEach(function (btn) {
+        btn.addEventListener('click', function () { handleQueueAction(btn); });
+      });
+      reportSize();
+    }
+
+    async function handleQueueAction(btn) {
+      var id = btn.dataset.qid;
+      var act = btn.dataset.qact;
+      try {
+        if (act === 'run') {
+          await callTool('queue_run_now', { id: id });
+          toast('Queue item triggered immediately.');
+        } else if (act === 'cancel') {
+          await callTool('queue_cancel', { id: id });
+          toast('Queue item cancelled.');
+        } else if (act === 'remove') {
+          await callTool('queue_remove', { id: id });
+          toast('Queue item removed.');
+        }
+        await refresh();
+      } catch (e) {
+        toast(e.message || String(e), true);
+      }
+    }
+
+    function switchTab(tab) {
+      state.tab = tab;
+      $('tabSessions').classList.toggle('is-active', tab === 'sessions');
+      $('tabQueue').classList.toggle('is-active', tab === 'queue');
+      $('sessionsBar').hidden = tab !== 'sessions';
+      $('queueBar').hidden = tab !== 'queue';
+      $('list').hidden = tab !== 'sessions';
+      $('queueList').hidden = tab !== 'queue';
+      if (tab === 'sessions') renderList(); else renderQueueList();
+    }
+
     async function handleAction(btn) {
       var act = btn.dataset.act;
       var convId = btn.dataset.conv || '';
@@ -406,6 +548,8 @@
         state.daemonOnline = Boolean(data.daemonOnline);
         if (data.currentConversationId) state.currentConversationId = data.currentConversationId;
         state.sessions = (data.status && data.status.sessions) || [];
+        state.queueItems = data.queues || (data.status && data.status.queues) || [];
+        state.queueRuns = data.queueRuns || (data.status && data.status.queueRuns) || [];
         var convs = data.conversations || [];
         // Attach session objects if not already set
         convs.forEach(function (c) {
@@ -414,6 +558,7 @@
         state.conversations = convs;
         renderHeader();
         renderList();
+        renderQueueList();
       } catch (e) {
         state.daemonOnline = false;
         renderHeader();
@@ -421,9 +566,58 @@
     }
 
     $('refreshBtn').addEventListener('click', refresh);
+    $('queueRefreshBtn').addEventListener('click', refresh);
+    $('tabSessions').addEventListener('click', function () { switchTab('sessions'); });
+    $('tabQueue').addEventListener('click', function () { switchTab('queue'); });
     $('searchInput').addEventListener('input', function (e) {
       state.filter = e.target.value;
       renderList();
+    });
+    $('queueSearch').addEventListener('input', function (e) {
+      state.queueFilter = e.target.value;
+      renderQueueList();
+    });
+    $('queueCurrentBtn').addEventListener('click', function () {
+      var box = $('quickQueueBox');
+      box.hidden = !box.hidden;
+      if (!box.hidden) {
+        $('qqTitle').value = 'Follow-up for current chat';
+        $('qqTitle').focus();
+      }
+      reportSize();
+    });
+    $('qqCancelBtn').addEventListener('click', function () {
+      $('quickQueueBox').hidden = true;
+      reportSize();
+    });
+    $('qqSubmitBtn').addEventListener('click', async function () {
+      var afterRaw = $('qqAfter').value || '';
+      var target = $('qqTarget').value.trim();
+      var title = $('qqTitle').value.trim() || 'Queued task';
+      var delay = Number($('qqDelay').value) || 0;
+      var msg = ($('qqMessage').value || '').trim();
+      if (!msg) { toast('Enter a message to queue.', true); return; }
+      var afterIds = afterRaw.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+      var triggerType = afterIds.length ? (afterIds.length > 1 ? 'after_sessions' : 'after_session') : (delay > 0 ? 'after_delay' : 'manual');
+      var actionType = target ? 'send_message' : 'create_session';
+      try {
+        await callTool('queue_add', {
+          title: title,
+          triggerType: triggerType,
+          afterSessions: afterIds,
+          delaySec: delay,
+          actionType: actionType,
+          targetConversationId: target,
+          newSessionTitle: target ? '' : title,
+          messages: [msg],
+        });
+        toast('Added to queue!');
+        $('quickQueueBox').hidden = true;
+        await refresh();
+        switchTab('queue');
+      } catch (e) {
+        toast(e.message || String(e), true);
+      }
     });
     $('babysitCurrentBtn').addEventListener('click', async function () {
       var cur = state.currentConversationId;

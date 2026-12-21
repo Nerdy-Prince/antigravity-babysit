@@ -34,6 +34,11 @@
           <span>Babysat Sessions</span>
           <span class="nav__badge" id="sessionCountBadge">0</span>
         </button>
+        <button class="nav__item" data-view="queue">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16"/><path d="M4 12h10"/><path d="M4 18h7"/><path d="m17 14 4 4-4 4"/><path d="M21 18h-7"/></svg>
+          <span>Queue</span>
+          <span class="nav__badge" id="queueCountBadge">0</span>
+        </button>
         <button class="nav__item" data-view="models">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
           <span>Model Failover</span>
@@ -193,6 +198,78 @@
               </div>
             </div>
             <div id="managedSessions" class="managed-grid"></div>
+          </div>
+        </section>
+
+        <!-- QUEUE VIEW -->
+        <section class="view" id="view-queue">
+          <div class="hero-banner hero-banner--queue">
+            <div class="hero-banner__copy">
+              <span class="eyebrow">Session Chaining &amp; Scheduled Messages</span>
+              <h2>Queue messages, follow-up sessions, and triggers after other sessions finish.</h2>
+              <p>Schedule a prompt or a brand-new session to start automatically once one or more conversations go idle, after a delay, or on a clock time. The same queue is directly accessible to your agents through the <code>queue_*</code> MCP tools.</p>
+            </div>
+            <div class="hero-banner__art" aria-hidden="true">
+              <div class="orbit orbit--1"></div>
+              <div class="orbit orbit--2"></div>
+              <div class="orbit-core">
+                <svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="url(#qGrad)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <defs><linearGradient id="qGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#a78bfa"/><stop offset="100%" stop-color="#22d3ee"/></linearGradient></defs>
+                  <rect x="3" y="4" width="18" height="4" rx="1.5"/><rect x="3" y="10" width="13" height="4" rx="1.5"/><rect x="3" y="16" width="9" height="4" rx="1.5"/>
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <div class="kpi-grid kpi-grid--queue">
+            <article class="kpi-card">
+              <div class="kpi-card__head"><span>Waiting on Sessions</span><span class="kpi-icon kpi-icon--violet">⏳</span></div>
+              <div class="kpi-card__value" id="qKpiWaiting">0</div>
+              <div class="kpi-card__sub" id="qKpiWaitingSub">watching live session state</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-card__head"><span>Scheduled / Ready</span><span class="kpi-icon kpi-icon--cyan">🕒</span></div>
+              <div class="kpi-card__value" id="qKpiPending">0</div>
+              <div class="kpi-card__sub" id="qKpiPendingSub">timed &amp; manual items</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-card__head"><span>Completed</span><span class="kpi-icon kpi-icon--emerald">✓</span></div>
+              <div class="kpi-card__value" id="qKpiDone">0</div>
+              <div class="kpi-card__sub" id="qKpiDoneSub">0 failed</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-card__head"><span>Running Now</span><span class="kpi-icon kpi-icon--amber">⚡</span></div>
+              <div class="kpi-card__value" id="qKpiRunning">0</div>
+              <div class="kpi-card__sub">active dispatches</div>
+            </article>
+          </div>
+
+          <div class="panel">
+            <div class="panel__head">
+              <div>
+                <h3>Queue</h3>
+                <p class="muted">Items run in priority/creation order when their trigger condition is met and the network is online.</p>
+              </div>
+              <div class="section-bar__actions">
+                <input type="search" class="input" id="queueSearch" placeholder="Filter queue items…" />
+                <button class="btn btn--secondary btn--sm" id="refreshQueueBtn">Refresh</button>
+                <button class="btn btn--primary btn--sm" id="addQueueBtn">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+                  New Queue Item
+                </button>
+              </div>
+            </div>
+            <div id="queueList" class="queue-list"></div>
+          </div>
+
+          <div class="panel mt-24">
+            <div class="panel__head">
+              <div>
+                <h3>Recent Queue Runs</h3>
+                <p class="muted">Completed and failed dispatches recorded by the daemon</p>
+              </div>
+            </div>
+            <div id="queueRuns" class="activity-feed"></div>
           </div>
         </section>
 
@@ -435,6 +512,120 @@
         <div class="modal__foot">
           <button type="button" class="btn btn--secondary" id="cancelModalBtn">Cancel</button>
           <button type="submit" class="btn btn--primary">Save &amp; Enable Babysit</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Queue Item Modal -->
+  <div class="modal-backdrop" id="queueModal" hidden>
+    <div class="modal modal--wide" role="dialog" aria-modal="true" aria-labelledby="queueModalTitle">
+      <div class="modal__head">
+        <div>
+          <h3 id="queueModalTitle">New Queue Item</h3>
+          <p class="muted">Choose when the item triggers and what it sends or creates</p>
+        </div>
+        <button class="icon-btn" id="closeQueueModalBtn" aria-label="Close">✕</button>
+      </div>
+      <form id="queueForm" class="modal__body">
+        <input type="hidden" name="id" />
+        <div class="form-grid">
+          <label class="field field--full">
+            <span>Title</span>
+            <input class="input" type="text" name="title" required placeholder="e.g. Start next phase after Aron build finishes" />
+          </label>
+          <label class="field">
+            <span>Trigger Type</span>
+            <select class="input" name="triggerType" id="qTriggerType">
+              <option value="after_sessions">After session(s) finish</option>
+              <option value="after_any_session">After ANY of sessions finish</option>
+              <option value="after_delay">After delay</option>
+              <option value="at_time">At date/time</option>
+              <option value="after_queue_item">After another queue item</option>
+              <option value="manual">Manual</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Priority (higher runs first)</span>
+            <input class="input" type="number" name="priority" value="0" />
+          </label>
+          <label class="field field--full" id="qAfterSessionsWrap">
+            <span>Wait for Conversation ID(s) — comma-separated (leave blank to run immediately)</span>
+            <input class="input" type="text" name="afterSessions" placeholder="conv-id-1, conv-id-2" />
+          </label>
+          <label class="field" id="qDelayWrap">
+            <span>Delay (seconds)</span>
+            <input class="input" type="number" name="delaySec" min="0" value="0" />
+          </label>
+          <label class="field" id="qAtWrap">
+            <span>Run At (ISO or local date, e.g. 2026-12-23 09:00)</span>
+            <input class="input" type="text" name="atTime" placeholder="2026-12-23 09:00" />
+          </label>
+          <label class="field field--full" id="qFromItemWrap">
+            <span>After Queue Item ID(s) — comma-separated</span>
+            <input class="input" type="text" name="fromItemIds" placeholder="queue-item-id" />
+          </label>
+          <label class="field">
+            <span>Action Type</span>
+            <select class="input" name="actionType" id="qActionType">
+              <option value="send_message">Send message to an existing session</option>
+              <option value="create_session">Create a new session with message</option>
+              <option value="babysit_session">Enable Babysit on a session</option>
+              <option value="recover_session">Trigger Babysit recovery</option>
+            </select>
+          </label>
+          <label class="field" id="qTargetWrap">
+            <span>Target Conversation ID</span>
+            <input class="input" type="text" name="targetConversationId" list="conversationSuggestions" placeholder="target conversation ID" />
+          </label>
+          <label class="field" id="qNewTitleWrap">
+            <span>New Session Title (for create_session)</span>
+            <input class="input" type="text" name="newSessionTitle" placeholder="e.g. Follow-up analysis session" />
+          </label>
+          <label class="field">
+            <span>Model (optional)</span>
+            <input class="input" type="text" name="model" list="modelSuggestions" placeholder="default gateway model" />
+          </label>
+          <label class="field">
+            <span>Delay between multiple messages (sec)</span>
+            <input class="input" type="number" name="stepDelaySec" min="0" value="3" />
+          </label>
+          <label class="field">
+            <span>Max Attempts</span>
+            <input class="input" type="number" name="maxAttempts" min="1" max="10" value="3" />
+          </label>
+          <label class="field field--full">
+            <span>Message(s) — one per line (each line is sent in order)</span>
+            <textarea class="input textarea" name="messagesText" rows="4" placeholder="Please continue from the previous session's output and write the final summary."></textarea>
+          </label>
+        </div>
+        <datalist id="conversationSuggestions"></datalist>
+        <div class="toggle-list mt-16">
+          <label class="toggle-row">
+            <div>
+              <strong>Allow while target session is running</strong>
+              <span>By default queue waits for the target conversation to be idle before sending</span>
+            </div>
+            <input type="checkbox" name="allowWhileRunning" class="switch" />
+          </label>
+          <label class="toggle-row">
+            <div>
+              <strong>Enable Babysit on newly created session</strong>
+              <span>Automatically attach Babysit auto-recovery to the new conversation</span>
+            </div>
+            <input type="checkbox" name="babysit" class="switch" />
+          </label>
+          <label class="toggle-row">
+            <div>
+              <strong>Skip permission prompts (CLI fallback)</strong>
+              <span>Pass --dangerously-skip-permissions only when delivering via the agy CLI fallback</span>
+            </div>
+            <input type="checkbox" name="skipPermissions" class="switch" />
+          </label>
+        </div>
+        <div class="modal__foot">
+          <button type="button" class="btn btn--secondary" id="cancelQueueModalBtn">Cancel</button>
+          <button type="submit" class="btn btn--primary">Save Queue Item</button>
         </div>
       </form>
     </div>

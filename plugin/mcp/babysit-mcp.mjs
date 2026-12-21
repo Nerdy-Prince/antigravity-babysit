@@ -339,6 +339,264 @@ const TOOLS = [
       return { content: [{ type: 'text', text: `Paused ${res.session.title}.` }], structuredContent: { ok: true, session: res.session } };
     },
   },
+  // ------------------------------------------------------------------ Queue tools (agent-facing + app)
+  {
+    name: 'queue_list',
+    title: 'List Queue Items',
+    description: 'List all scheduled Antigravity session queue items (pending, waiting for other sessions to finish, running, done, failed, or cancelled).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', description: 'Optional status filter (pending, waiting_sessions, waiting_schedule, waiting_deps, running, done, failed, cancelled)' },
+      },
+    },
+    handler: async (args = {}) => {
+      const data = await daemonFetch('/api/queue');
+      const items = args.status ? (data.items || []).filter((i) => i.status === args.status) : (data.items || []);
+      const text = items.length
+        ? items
+            .map(
+              (i) =>
+                `- [${i.status}] ${i.id} “${i.title}” | trigger: ${i.triggerHuman || i.trigger?.type} | action: ${i.actionHuman || i.action?.type}${i.lastError ? ` | err: ${String(i.lastError).slice(0, 80)}` : ''}`
+            )
+            .join('\n')
+        : 'Queue is empty.';
+      return {
+        content: [{ type: 'text', text }],
+        structuredContent: { ok: true, items, runs: data.runs || [] },
+      };
+    },
+  },
+  {
+    name: 'queue_add',
+    title: 'Queue a Session Task / Message',
+    description:
+      'Schedule a message to be sent to an Antigravity session (or create a new session) after one or more other sessions finish, after a delay, at a scheduled time, or after other queue items complete. The agent can use this from inside any conversation.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Human-friendly title for the queue item' },
+        triggerType: {
+          type: 'string',
+          enum: ['manual', 'after_session', 'after_sessions', 'after_any_session', 'after_delay', 'at_time', 'after_queue_item'],
+          description: 'When to execute',
+        },
+        afterSessions: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Conversation IDs to wait for before executing',
+        },
+        afterMode: { type: 'string', enum: ['all', 'any'], description: 'Wait for ALL or ANY of afterSessions to finish (default: all)' },
+        afterItemIds: { type: 'array', items: { type: 'string' }, description: 'Queue item IDs to wait for' },
+        delaySec: { type: 'number', description: 'Optional extra delay in seconds' },
+        atTime: { type: 'string', description: 'ISO timestamp or relative like +10m' },
+        targetConversationId: { type: 'string', description: 'Target conversation ID to send the message to (for send_message)' },
+        actionType: {
+          type: 'string',
+          enum: ['send_message', 'create_session', 'babysit_session', 'recover_session'],
+          description: 'Action to perform when triggered',
+        },
+        messages: { type: 'array', items: { type: 'string' }, description: 'One or more messages to send in order' },
+        message: { type: 'string', description: 'Single message shorthand' },
+        newSessionTitle: { type: 'string', description: 'Title for a new session when actionType=create_session' },
+        projectId: { type: 'string', description: 'Project ID for a new session (defaults to current project or outside-of-project)' },
+        model: { type: 'string', description: 'Model ID for create_session / CLI delivery' },
+        stepDelaySec: { type: 'number', description: 'Delay between multiple messages (default: 3)' },
+        skipPermissions: { type: 'boolean', description: 'Pass --dangerously-skip-permissions if falling back to CLI' },
+        babysit: { type: 'boolean', description: 'Enable Babysit on the newly created session' },
+        maxAttempts: { type: 'number', description: 'Maximum retry attempts (default: 3)' },
+        priority: { type: 'number', description: 'Higher runs first (default: 0)' },
+      },
+    },
+    handler: async (args = {}) => {
+      const messages = [];
+      if (Array.isArray(args.messages)) messages.push(...args.messages.filter(Boolean));
+      if (args.message) messages.push(String(args.message));
+      const afterSessions = Array.isArray(args.afterSessions)
+        ? args.afterSessions.filter(Boolean)
+        : args.afterSessions
+        ? [String(args.afterSessions)]
+        : [];
+      const afterItemIds = Array.isArray(args.afterItemIds)
+        ? args.afterItemIds.filter(Boolean)
+        : args.afterItemIds
+        ? [String(args.afterItemIds)]
+        : [];
+      const target = args.targetConversationId || '';
+      const actionType = args.actionType || (target ? 'send_message' : 'create_session');
+      let triggerType = args.triggerType || '';
+      if (!triggerType) {
+        if (afterSessions.length > 0) triggerType = afterSessions.length > 1 || args.afterMode === 'any' ? 'after_sessions' : 'after_session';
+        else if (afterItemIds.length > 0) triggerType = 'after_queue_item';
+        else if (args.atTime) triggerType = 'at_time';
+        else if (args.delaySec) triggerType = 'after_delay';
+        else triggerType = 'manual';
+      }
+      const projectId = args.projectId || process.env.ANTIGRAVITY_PROJECT_ID || '';
+      const res = await daemonFetch('/api/queue', {
+        method: 'POST',
+        body: {
+          title: args.title || (messages[0] ? `Message: ${String(messages[0]).slice(0, 42)}` : 'Queued task'),
+          trigger: {
+            type: triggerType,
+            conversationIds: afterSessions,
+            mode: args.afterMode === 'any' ? 'any' : 'all',
+            fromItemIds: afterItemIds,
+            delaySec: Number(args.delaySec) || 0,
+            at: args.atTime || '',
+            projectId,
+          },
+          action: {
+            type: actionType,
+            conversationId: target,
+            title: args.newSessionTitle || args.title || '',
+            projectId,
+            model: args.model || '',
+            messages,
+            stepDelaySec: args.stepDelaySec != null ? Number(args.stepDelaySec) : undefined,
+            skipPermissions: args.skipPermissions === true,
+            babysit: args.babysit === true,
+          },
+          dependsOn: afterItemIds,
+          maxAttempts: Number(args.maxAttempts) || 3,
+          priority: Number(args.priority) || 0,
+          source: 'mcp',
+          createdByConversationId: process.env.ANTIGRAVITY_CONVERSATION_ID || '',
+        },
+      });
+      const item = res.item;
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `Queued ${item.id} “${item.title}” — status=${item.status}, trigger=${item.triggerHuman}, action=${item.actionHuman}`,
+          },
+        ],
+        structuredContent: { ok: true, item },
+      };
+    },
+  },
+  {
+    name: 'queue_cancel',
+    title: 'Cancel Queue Item',
+    description: 'Cancel an active/pending queue item so it will not execute.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Queue item ID' },
+        all: { type: 'boolean', description: 'Cancel all active queue items' },
+      },
+    },
+    handler: async (args = {}) => {
+      if (args.all) {
+        const data = await daemonFetch('/api/queue');
+        let count = 0;
+        for (const item of data.items || []) {
+          if (!['done', 'failed', 'cancelled'].includes(item.status)) {
+            await daemonFetch(`/api/queue/${item.id}/cancel`, { method: 'POST' });
+            count += 1;
+          }
+        }
+        return { content: [{ type: 'text', text: `Cancelled ${count} queue item(s).` }], structuredContent: { ok: true, cancelled: count } };
+      }
+      if (!args.id) throw new Error('id is required');
+      const res = await daemonFetch(`/api/queue/${encodeURIComponent(args.id)}/cancel`, { method: 'POST' });
+      return { content: [{ type: 'text', text: `Cancelled ${res.item.id} “${res.item.title}”.` }], structuredContent: { ok: true, item: res.item } };
+    },
+  },
+  {
+    name: 'queue_run_now',
+    title: 'Run Queue Item Now',
+    description: 'Force a queue item to execute immediately, ignoring its trigger conditions.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', description: 'Queue item ID' } },
+      required: ['id'],
+    },
+    handler: async (args = {}) => {
+      const res = await daemonFetch(`/api/queue/${encodeURIComponent(args.id)}/run`, { method: 'POST' });
+      return {
+        content: [{ type: 'text', text: `Triggered immediate run for ${res.item.id} “${res.item.title}”.` }],
+        structuredContent: { ok: true, item: res.item },
+      };
+    },
+  },
+  {
+    name: 'queue_remove',
+    title: 'Remove Queue Item',
+    description: 'Permanently remove a queue item from the queue.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', description: 'Queue item ID' } },
+      required: ['id'],
+    },
+    handler: async (args = {}) => {
+      await daemonFetch(`/api/queue/${encodeURIComponent(args.id)}`, { method: 'DELETE' });
+      return { content: [{ type: 'text', text: `Removed queue item ${args.id}.` }], structuredContent: { ok: true, removed: args.id } };
+    },
+  },
+  {
+    name: 'queue_update',
+    title: 'Update Queue Item',
+    description: 'Update an existing queue item (title, message, trigger, priority, maxAttempts, enabled).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Queue item ID' },
+        patch: { type: 'object', description: 'Fields to patch: title, priority, maxAttempts, trigger, action, enabled' },
+      },
+      required: ['id', 'patch'],
+    },
+    handler: async (args = {}) => {
+      const res = await daemonFetch(`/api/queue/${encodeURIComponent(args.id)}`, {
+        method: 'PATCH',
+        body: args.patch || {},
+      });
+      return {
+        content: [{ type: 'text', text: `Updated queue item ${res.item.id} “${res.item.title}”.` }],
+        structuredContent: { ok: true, item: res.item },
+      };
+    },
+  },
+  {
+    name: 'queue_panel_state',
+    title: 'Get Queue Panel State',
+    description: 'App-only: returns queue items, recent runs, and conversations for the Queue panel UI.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        includeConversations: { type: 'boolean', default: true },
+        appDataDir: { type: 'string', default: 'antigravity' },
+      },
+    },
+    _meta: APP_ONLY_META,
+    handler: async (args = {}) => {
+      const online = await isDaemonOnline();
+      if (!online) {
+        return {
+          content: [{ type: 'text', text: 'Daemon offline' }],
+          structuredContent: { ok: true, daemonOnline: false, items: [], runs: [], conversations: [] },
+        };
+      }
+      const data = await daemonFetch('/api/queue');
+      let conversations = [];
+      if (args.includeConversations !== false) {
+        const convData = await daemonFetch(`/api/conversations?app=${encodeURIComponent(args.appDataDir || 'antigravity')}&live=1`).catch(() => ({ conversations: [] }));
+        conversations = convData.conversations || [];
+      }
+      return {
+        content: [{ type: 'text', text: `${data.items?.length || 0} queue item(s).` }],
+        structuredContent: {
+          ok: true,
+          daemonOnline: true,
+          currentConversationId: process.env.ANTIGRAVITY_CONVERSATION_ID || '',
+          items: data.items || [],
+          runs: data.runs || [],
+          conversations,
+        },
+      };
+    },
+  },
 ];
 
 const TOOL_MAP = new Map(TOOLS.map((t) => [t.name, t]));

@@ -80,6 +80,8 @@ function statusBadgeClass(status) {
   }
 }
 
+function renderModelsView(models, cooldowns) {
+
 function statusLabel(status) {
   return String(status || 'unknown').replace(/_/g, ' ');
 }
@@ -139,6 +141,13 @@ function renderStatus() {
 
   // Overview activity
   renderActivityInto($('#overviewActivity'), (st.events || []).slice(0, 12));
+
+  // Queue badges + view
+  const queues = st.queues || [];
+  const activeQueues = queues.filter((q) => !['done', 'failed', 'cancelled'].includes(q.status));
+  const qBadge = $('#queueCountBadge');
+  if (qBadge) qBadge.textContent = String(activeQueues.length);
+  renderQueueView(queues, st.queueRuns || []);
 
   // Model datalist + models view
   const modelList = st.models || [];
@@ -245,7 +254,318 @@ function renderActivityInto(container, events) {
     .join('');
 }
 
-function renderModelsView(models, cooldowns) {
+// ---------------------------------------------------------------- Queue view
+
+function queueStatusClass(status) {
+  switch (status) {
+    case 'done': return 'badge--success';
+    case 'running': return 'badge--info';
+    case 'failed': return 'badge--danger';
+    case 'cancelled': return 'badge--warn';
+    case 'waiting_sessions':
+    case 'waiting_schedule':
+    case 'waiting_deps':
+    case 'waiting_network':
+    case 'pending':
+    default:
+      return 'badge--violet';
+  }
+}
+
+function queueStatusLabel(status) {
+  return String(status || 'pending').replace(/_/g, ' ');
+}
+
+function fmtDateTime(ts) {
+  if (!ts) return '—';
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function renderQueueView(items = [], runs = []) {
+  const search = ($('#queueSearch')?.value || '').trim().toLowerCase();
+  const filtered = items.filter((i) => {
+    if (!search) return true;
+    return (
+      (i.title || '').toLowerCase().includes(search) ||
+      (i.id || '').toLowerCase().includes(search) ||
+      (i.id || '').toLowerCase().startsWith(search) ||
+      (i.triggerHuman || '').toLowerCase().includes(search) ||
+      (i.actionHuman || '').toLowerCase().includes(search)
+    );
+  });
+
+  const waiting = items.filter((i) => ['waiting_sessions', 'waiting_deps', 'waiting_network'].includes(i.status)).length;
+  const pending = items.filter((i) => ['pending', 'waiting_schedule'].includes(i.status)).length;
+  const done = items.filter((i) => i.status === 'done').length;
+  const failed = items.filter((i) => i.status === 'failed').length;
+  const running = items.filter((i) => i.status === 'running' || i.isRunningNow).length;
+
+  if ($('#qKpiWaiting')) $('#qKpiWaiting').textContent = String(waiting);
+  if ($('#qKpiPending')) $('#qKpiPending').textContent = String(pending);
+  if ($('#qKpiDone')) $('#qKpiDone').textContent = String(done);
+  if ($('#qKpiDoneSub')) $('#qKpiDoneSub').textContent = `${failed} failed`;
+  if ($('#qKpiRunning')) $('#qKpiRunning').textContent = String(running);
+
+  // Conversation suggestions datalist
+  const convList = state.conversations?.length ? state.conversations : (state.status?.conversations || []);
+  const convDatalist = $('#conversationSuggestions');
+  if (convDatalist && convList.length) {
+    convDatalist.innerHTML = convList
+      .slice(0, 60)
+      .map((c) => `<option value="${esc(c.id)}">${esc(c.title || c.id.slice(0, 12))}</option>`)
+      .join('');
+  }
+
+  const container = $('#queueList');
+  if (!container) return;
+  if (items.length === 0) {
+    container.innerHTML = `<div class="queue-empty"><strong>No queue items yet</strong><span>Click “New Queue Item” or ask your agent to call <code>queue_add</code> to schedule a message after a session finishes.</span></div>`;
+  } else if (filtered.length === 0) {
+    container.innerHTML = `<div class="queue-empty"><strong>No matching queue items</strong><span>Try a different search term.</span></div>`;
+  } else {
+    container.innerHTML = filtered
+      .slice()
+      .sort((a, b) => {
+        const rank = (s) => (s === 'running' ? 0 : ['waiting_sessions', 'waiting_deps', 'waiting_network', 'pending', 'waiting_schedule'].includes(s) ? 1 : s === 'done' ? 2 : 3);
+        const r = rank(a.status) - rank(b.status);
+        if (r !== 0) return r;
+        return (b.createdAt || 0) - (a.createdAt || 0);
+      })
+      .map((i) => renderQueueCard(i))
+      .join('');
+    bindQueueCardActions(container);
+  }
+
+  renderQueueRuns(runs);
+}
+
+function renderQueueCard(i) {
+  const cls = `queue-card queue-card--${['running', 'done', 'failed', 'cancelled'].includes(i.status) ? i.status : 'waiting'}`;
+  const action = i.action || {};
+  const msgs = Array.isArray(action.messages) ? action.messages : [];
+  const target = action.conversationId || i.actionState?.createdConversationId || '';
+  const watched = i.trigger?.conversationIds || [];
+  const waitInfo = i.lastWaitInfo;
+
+  let waitHtml = '';
+  if (['waiting_sessions', 'waiting_deps', 'waiting_schedule', 'waiting_network'].includes(i.status)) {
+    const parts = [`Status: ${queueStatusLabel(i.status)}`];
+    if (watched.length) {
+      if (waitInfo?.watched?.length) {
+        const st = waitInfo.watched
+          .map((w) => `${w.conversationId.slice(0, 8)}:${w.isIdle ? 'idle' : (w.runState || 'running')}`)
+          .join(', ');
+        parts.push(`Watching ${watched.length} session(s) — ${st}`);
+      } else {
+        parts.push(`Waiting for ${watched.map((w) => w.slice(0, 8)).join(', ')}`);
+      }
+    }
+    if (i.status === 'waiting_schedule' && i.nextEligibleAt) {
+      parts.push(`Runs at ${fmtDateTime(i.nextEligibleAt)}`);
+    }
+    if (i.status === 'waiting_deps' && (i.dependsOn || []).length) {
+      parts.push(`Waiting for item(s) ${i.dependsOn.map((d) => d.slice(0, 8)).join(', ')}`);
+    }
+    if (waitInfo?.targetRunning && target) {
+      parts.push(`Target ${target.slice(0, 8)} is still running`);
+    }
+    waitHtml = `<div class="queue-card__wait">⏳ ${esc(parts.join(' · '))}</div>`;
+  }
+
+  const isTerminal = ['done', 'failed', 'cancelled'].includes(i.status);
+  const errHtml = i.lastError ? `<div class="queue-card__error">${esc(i.lastError.slice(0, 320))}</div>` : '';
+
+  return `
+    <div class="${cls}" data-queue-id="${esc(i.id)}">
+      <div class="queue-card__top">
+        <div style="min-width:0;flex:1">
+          <div class="queue-card__title">${esc(i.title || 'Untitled queue item')}</div>
+          <div class="queue-card__id">${esc(i.id)}${i.createdByConversationId ? ` · created by ${esc(String(i.createdByConversationId).slice(0, 8))}` : ''}${i.source ? ` · ${esc(i.source)}` : ''}</div>
+        </div>
+        <span class="badge ${queueStatusClass(i.status)}">${esc(queueStatusLabel(i.status))}${i.isRunningNow ? ' • live' : ''}</span>
+      </div>
+
+      <div class="queue-card__flow">
+        <span class="queue-pill queue-pill--trigger">Trigger: ${esc(i.triggerHuman || i.trigger?.type || 'manual')}</span>
+        <span class="queue-card__arrow">→</span>
+        <span class="queue-pill queue-pill--action">${esc(i.actionHuman || action.type || 'none')}</span>
+        ${target ? `<span class="queue-pill queue-pill--target">${esc(String(target).slice(0, 12))}</span>` : ''}
+      </div>
+
+      ${msgs.length ? `<div class="queue-card__messages">${esc(msgs.map((m, idx) => (msgs.length > 1 ? `[${idx + 1}] ` : '') + m).join('\n'))}</div>` : ''}
+      ${waitHtml}
+      ${errHtml}
+
+      <div class="queue-card__meta">
+        <span>Created: <strong>${relTime(i.createdAt)}</strong></span>
+        <span>Attempts: <strong>${i.attempts || 0}/${i.maxAttempts || 3}</strong></span>
+        ${i.priority ? `<span>Priority: <strong>${i.priority}</strong></span>` : ''}
+        ${i.completedAt ? `<span>Completed: <strong>${fmtDateTime(i.completedAt)}</strong></span>` : ''}
+        ${i.result?.summary ? `<span>Result: <strong>${esc(String(i.result.summary).slice(0, 80))}</strong></span>` : ''}
+      </div>
+
+      <div class="queue-card__actions">
+        ${!isTerminal ? `<button class="btn btn--primary btn--sm" data-qaction="run">Run Now</button>` : ''}
+        ${['failed', 'cancelled', 'done'].includes(i.status) ? `<button class="btn btn--secondary btn--sm" data-qaction="run">Run Again</button>` : ''}
+        ${!isTerminal ? `<button class="btn btn--ghost btn--sm" data-qaction="cancel">Cancel</button>` : ''}
+        <button class="btn btn--ghost btn--sm" data-qaction="edit">Edit</button>
+        <button class="btn btn--danger btn--sm" data-qaction="remove">Remove</button>
+      </div>
+    </div>`;
+}
+
+function renderQueueRuns(runs = []) {
+  const container = $('#queueRuns');
+  if (!container) return;
+  if (!runs || runs.length === 0) {
+    container.innerHTML = `<div class="empty-state"><strong>No queue runs yet</strong>Completed or failed queue dispatches will appear here.</div>`;
+    return;
+  }
+  container.innerHTML = runs
+    .map((r) => {
+      const lvl = r.ok ? 'success' : 'error';
+      return `
+        <div class="activity-item activity-item--${lvl}">
+          <span class="activity-item__dot"></span>
+          <div>
+            <div class="activity-item__msg">${esc(r.title || r.queueId || 'Queue item')} — ${esc(r.ok ? (r.summary || 'Completed') : (r.error || 'Failed'))}</div>
+            <div class="activity-item__sub">${esc(String(r.queueId || '').slice(0, 8))}${r.durationMs ? ` · ${Math.round(r.durationMs / 100) / 10}s` : ''}</div>
+          </div>
+          <span class="activity-item__time">${clockTime(new Date(r.ts).toISOString())}</span>
+        </div>`;
+    })
+    .join('');
+}
+
+function bindQueueCardActions(root) {
+  $$('[data-qaction]', root).forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const card = btn.closest('[data-queue-id]');
+      if (!card) return;
+      const id = card.dataset.queueId;
+      const action = btn.dataset.qaction;
+      try {
+        if (action === 'run') {
+          await api(`/api/queue/${id}/run`, { method: 'POST' });
+          toast('Queue item queued for immediate run.', 'success');
+        } else if (action === 'cancel') {
+          await api(`/api/queue/${id}/cancel`, { method: 'POST' });
+          toast('Queue item cancelled.', 'info');
+        } else if (action === 'remove') {
+          await api(`/api/queue/${id}`, { method: 'DELETE' });
+          toast('Queue item removed.', 'info');
+        } else if (action === 'edit') {
+          const item = (state.status?.queues || []).find((q) => q.id === id);
+          if (item) openQueueModal(item);
+          return;
+        }
+        await refreshStatus();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+  });
+}
+
+function updateQueueFormVisibility() {
+  const form = $('#queueForm');
+  if (!form) return;
+  const triggerType = form.elements.triggerType?.value || 'after_sessions';
+  const actionType = form.elements.actionType?.value || 'send_message';
+  const hidden = (el, h) => { if (el) el.style.display = h ? 'none' : ''; };
+  hidden($('#qAfterSessionsWrap'), !['after_sessions', 'after_any_session', 'after_session'].includes(triggerType));
+  hidden($('#qDelayWrap'), !['after_delay', 'after_sessions', 'after_any_session', 'after_queue_item'].includes(triggerType));
+  hidden($('#qAtWrap'), triggerType !== 'at_time');
+  hidden($('#qFromItemWrap'), triggerType !== 'after_queue_item');
+  hidden($('#qTargetWrap'), !['send_message', 'babysit_session', 'recover_session'].includes(actionType));
+  hidden($('#qNewTitleWrap'), actionType !== 'create_session');
+}
+
+function openQueueModal(item = null) {
+  const modal = $('#queueModal');
+  const form = $('#queueForm');
+  if (!modal || !form) return;
+  form.reset();
+  const trigger = item?.trigger || {};
+  const action = item?.action || {};
+  form.elements.id.value = item?.id || '';
+  form.elements.title.value = item?.title || '';
+  form.elements.triggerType.value = trigger.type || 'after_sessions';
+  form.elements.priority.value = item?.priority ?? 0;
+  form.elements.afterSessions.value = (trigger.conversationIds || []).join(', ');
+  form.elements.delaySec.value = trigger.delaySec ?? 0;
+  form.elements.atTime.value = trigger.atMs ? new Date(trigger.atMs).toISOString().slice(0, 16).replace('T', ' ') : '';
+  form.elements.fromItemIds.value = (trigger.fromItemIds || []).join(', ');
+  form.elements.actionType.value = action.type || 'send_message';
+  form.elements.targetConversationId.value = action.conversationId || '';
+  form.elements.newSessionTitle.value = action.type === 'create_session' ? (action.title || '') : '';
+  form.elements.model.value = action.model || '';
+  form.elements.stepDelaySec.value = action.stepDelaySec ?? 3;
+  form.elements.maxAttempts.value = item?.maxAttempts ?? 3;
+  form.elements.messagesText.value = (action.messages || []).join('\n');
+  form.elements.allowWhileRunning.checked = Boolean(action.allowWhileRunning);
+  form.elements.babysit.checked = Boolean(action.babysit);
+  form.elements.skipPermissions.checked = Boolean(action.skipPermissions);
+  $('#queueModalTitle').textContent = item?.id ? 'Edit Queue Item' : 'New Queue Item';
+  updateQueueFormVisibility();
+  modal.hidden = false;
+}
+
+function closeQueueModal() {
+  const modal = $('#queueModal');
+  if (modal) modal.hidden = true;
+}
+
+async function handleQueueFormSubmit(e) {
+  e.preventDefault();
+  const form = e.target;
+  const id = form.elements.id.value.trim();
+  const splitCsv = (v) => String(v || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const messages = String(form.elements.messagesText.value || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const triggerType = form.elements.triggerType.value;
+  const actionType = form.elements.actionType.value;
+  const payload = {
+    title: form.elements.title.value.trim(),
+    priority: Number(form.elements.priority.value) || 0,
+    maxAttempts: Number(form.elements.maxAttempts.value) || 3,
+    trigger: {
+      type: triggerType,
+      conversationIds: splitCsv(form.elements.afterSessions.value),
+      mode: triggerType === 'after_any_session' ? 'any' : 'all',
+      delaySec: Number(form.elements.delaySec.value) || 0,
+      at: form.elements.atTime.value.trim(),
+      fromItemIds: splitCsv(form.elements.fromItemIds.value),
+    },
+    action: {
+      type: actionType,
+      conversationId: form.elements.targetConversationId.value.trim(),
+      title: form.elements.newSessionTitle.value.trim(),
+      model: form.elements.model.value.trim(),
+      messages,
+      stepDelaySec: Number(form.elements.stepDelaySec.value) || 0,
+      allowWhileRunning: form.elements.allowWhileRunning.checked,
+      babysit: form.elements.babysit.checked,
+      skipPermissions: form.elements.skipPermissions.checked,
+    },
+  };
+  try {
+    if (id) {
+      await api(`/api/queue/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+      toast('Queue item updated.', 'success');
+    } else {
+      await api('/api/queue', { method: 'POST', body: JSON.stringify(payload) });
+      toast('Queue item scheduled.', 'success');
+    }
+    closeQueueModal();
+    await refreshStatus();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+// ---------------------------------------------------------------- Models view
   const grid = $('#modelGrid');
   if (!models || models.length === 0) {
     grid.innerHTML = `<div class="empty-state"><strong>No gateway models discovered</strong>Start 9Router or configure gateway settings in Settings.</div>`;
@@ -557,6 +877,7 @@ function setView(view) {
   const titles = {
     overview: 'Overview',
     sessions: 'Babysat Sessions',
+    queue: 'Session Queue',
     models: 'Model Failover',
     activity: 'Live Activity',
     settings: 'Settings',
@@ -566,7 +887,18 @@ function setView(view) {
     history.replaceState(null, '', view === 'overview' ? window.location.pathname : `#${view}`);
   }
   if (view === 'sessions') loadConversations();
+  if (view === 'queue') loadConversationsForQueue().catch(() => {});
   if (view === 'activity') renderFullActivity();
+}
+
+async function loadConversationsForQueue() {
+  try {
+    const data = await api(`/api/conversations?app=${encodeURIComponent(state.appTab)}&live=1`);
+    state.conversations = data.conversations || [];
+    if (state.status) renderQueueView(state.status.queues || [], state.status.queueRuns || []);
+  } catch {
+    // ignore
+  }
 }
 
 async function refreshStatus() {
@@ -675,6 +1007,50 @@ function bindEvents() {
     }
   });
 
+  // Queue view bindings
+  const addQueueBtn = $('#addQueueBtn');
+  if (addQueueBtn) {
+    addQueueBtn.addEventListener('click', () => {
+      openQueueModal({
+        title: '',
+        trigger: { type: 'after_sessions', conversationIds: [], mode: 'all' },
+        action: { type: 'send_message', messages: [], stepDelaySec: 3 },
+        maxAttempts: 3,
+        priority: 0,
+      });
+    });
+  }
+  const closeQ = $('#closeQueueModalBtn');
+  if (closeQ) closeQ.addEventListener('click', closeQueueModal);
+  const cancelQ = $('#cancelQueueModalBtn');
+  if (cancelQ) cancelQ.addEventListener('click', closeQueueModal);
+  const qModal = $('#queueModal');
+  if (qModal) {
+    qModal.addEventListener('click', (e) => {
+      if (e.target.id === 'queueModal') closeQueueModal();
+    });
+  }
+  const qForm = $('#queueForm');
+  if (qForm) {
+    qForm.addEventListener('submit', handleQueueFormSubmit);
+    qForm.elements.triggerType?.addEventListener('change', updateQueueFormVisibility);
+    qForm.elements.actionType?.addEventListener('change', updateQueueFormVisibility);
+  }
+  const qSearch = $('#queueSearch');
+  if (qSearch) {
+    qSearch.addEventListener('input', () => {
+      if (state.status) renderQueueView(state.status.queues || [], state.status.queueRuns || []);
+    });
+  }
+  const refreshQ = $('#refreshQueueBtn');
+  if (refreshQ) {
+    refreshQ.addEventListener('click', async () => {
+      await refreshStatus();
+      await loadConversationsForQueue().catch(() => {});
+      toast('Queue refreshed.', 'info');
+    });
+  }
+
   $('#settingsForm').addEventListener('input', () => {
     settingsTouched = true;
   });
@@ -705,7 +1081,7 @@ function bindEvents() {
 // Init
 bindEvents();
 const initialHash = (window.location.hash || '').replace(/^#/, '');
-if (['overview', 'sessions', 'models', 'activity', 'settings'].includes(initialHash)) {
+if (['overview', 'sessions', 'queue', 'models', 'activity', 'settings'].includes(initialHash)) {
   setView(initialHash);
 }
 refreshStatus();

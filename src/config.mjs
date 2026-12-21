@@ -4,7 +4,7 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 
 export const APP_NAME = 'antigravity-babysit';
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 
 export function getHomeDir() {
   return process.env.HOME || os.homedir();
@@ -97,6 +97,17 @@ export const DEFAULT_CONFIG = {
       '~/.config/antigravity-9router/admin_settings.json',
       '~/.gemini/antigravity/custom_models.json',
     ],
+  },
+  queue: {
+    enabled: true,
+    maxConcurrency: 2,
+    settleMs: 2000,
+    defaultStepDelaySec: 3,
+    defaultMaxAttempts: 3,
+    defaultRetryBackoffMs: 15000,
+    hubTimeoutMs: 8000,
+    sessionCacheMs: 1500,
+    pollMs: 3000,
   },
 };
 
