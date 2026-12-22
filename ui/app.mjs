@@ -80,7 +80,6 @@ function statusBadgeClass(status) {
   }
 }
 
-function renderModelsView(models, cooldowns) {
 
 function statusLabel(status) {
   return String(status || 'unknown').replace(/_/g, ' ');
@@ -566,6 +565,8 @@ async function handleQueueFormSubmit(e) {
 }
 
 // ---------------------------------------------------------------- Models view
+
+function renderModelsView(models, cooldowns) {
   const grid = $('#modelGrid');
   if (!models || models.length === 0) {
     grid.innerHTML = `<div class="empty-state"><strong>No gateway models discovered</strong>Start 9Router or configure gateway settings in Settings.</div>`;
