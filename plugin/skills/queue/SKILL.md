@@ -55,4 +55,4 @@ agy-babysit queue remove <id>
 - The current conversation ID is available in `ANTIGRAVITY_CONVERSATION_ID`.
 - Target session IDs can be discovered with `babysit_panel_state` or `agy-babysit conversations --live`.
 - The daemon listens on `http://127.0.0.1:4789` (Dashboard → **Queue** tab).
-- Built by **Nerdy Prince** — https://github.com/Nerdy-Prince/antigravity-babysit
+- Built by **Nerdy Prince** — https://github.com/Nerdy-Prince/antigravity-babysit · X: https://x.com/Nerdy_Prince1
