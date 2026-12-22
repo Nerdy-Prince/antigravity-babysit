@@ -4,169 +4,234 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Queue · Antigravity Session Queue</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%232dd4bf'/%3E%3Cstop offset='100%25' stop-color='%23f59e0b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='18' fill='%23081d26'/%3E%3Crect x='1.5' y='1.5' width='61' height='61' rx='16.5' fill='none' stroke='url(%23g)' stroke-width='2.5'/%3E%3Crect x='17' y='16' width='30' height='8' rx='4' fill='url(%23g)'/%3E%3Crect x='17' y='27.5' width='24' height='8' rx='4' fill='%2310b981' fill-opacity='.6'/%3E%3Crect x='17' y='39' width='17' height='8' rx='4' fill='%230ea5e9' fill-opacity='.55'/%3E%3Ccircle cx='43.5' cy='43' r='6.5' fill='%23081d26' stroke='%23fbbf24' stroke-width='2'/%3E%3Cpath d='M41.2 39.9v6.2l5.2-3.1-5.2-3.1Z' fill='%23fbbf24'/%3E%3C/svg%3E" />
   <style>
     :root {
       color-scheme: dark;
-      --bg: var(--color-background-primary, #07101d);
-      --card: var(--color-background-secondary, rgba(16, 25, 46, 0.88));
-      --fg: var(--color-text-primary, #eef2ff);
-      --fg-muted: var(--color-text-secondary, #94a3b8);
-      --fg-faint: var(--color-text-tertiary, #64748b);
-      --border: var(--color-border-primary, rgba(148, 163, 184, 0.18));
-      --primary: var(--color-text-info, #8b5cf6);
-      --accent-2: #22d3ee;
-      --grad: linear-gradient(135deg, #8b5cf6 0%, #6366f1 55%, #22d3ee 100%);
-      --success: #10b981;
-      --success-soft: rgba(16, 185, 129, 0.16);
-      --warn: #f59e0b;
-      --warn-soft: rgba(245, 158, 11, 0.16);
-      --danger: #f43f5e;
-      --danger-soft: rgba(244, 63, 94, 0.15);
-      --info-soft: rgba(56, 189, 248, 0.14);
+      --q-bg: var(--color-background-primary, #061722);
+      --q-panel: rgba(11, 30, 42, 0.86);
+      --q-panel-hi: rgba(15, 42, 56, 0.94);
+      --q-line: rgba(45, 212, 191, 0.18);
+      --q-line-hi: rgba(45, 212, 191, 0.4);
+      --q-text: var(--color-text-primary, #e6f7f4);
+      --q-muted: var(--color-text-secondary, #8fb5b0);
+      --q-dim: var(--color-text-tertiary, #5b7f7a);
+      --q-mint: #2dd4bf;
+      --q-emerald: #10b981;
+      --q-sky: #38bdf8;
+      --q-amber: #f59e0b;
+      --q-amber-soft: rgba(245, 158, 11, 0.15);
+      --q-emerald-soft: rgba(16, 185, 129, 0.15);
+      --q-rose: #fb7185;
+      --q-rose-soft: rgba(251, 113, 133, 0.14);
+      --q-grad: linear-gradient(120deg, #2dd4bf 0%, #10b981 50%, #f59e0b 100%);
+      --q-grad-soft: linear-gradient(120deg, rgba(45,212,191,.18), rgba(16,185,129,.12) 55%, rgba(245,158,11,.14));
       --font: var(--font-sans, "Google Sans Flex", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
-      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 13px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+    html, body { margin: 0; padding: 0; min-height: 100%; background: var(--q-bg); color: var(--q-text); font-family: var(--font); font-size: 13px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
     body {
-      display: flex; flex-direction: column; padding: 12px; gap: 10px;
-      background-image:
-        radial-gradient(75% 45% at 15% 0%, rgba(139, 92, 246, 0.16), transparent 68%),
-        radial-gradient(60% 40% at 90% 8%, rgba(34, 211, 238, 0.12), transparent 70%);
+      display: flex; flex-direction: column; gap: 12px; padding: 14px;
+      background:
+        radial-gradient(80% 50% at 0% 0%, rgba(16, 185, 129, 0.16), transparent 62%),
+        radial-gradient(70% 45% at 100% 100%, rgba(245, 158, 11, 0.1), transparent 64%),
+        linear-gradient(180deg, #071c27 0%, #06141d 100%);
     }
-    .header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 13px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); }
-    .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
-    .logo { width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0; background: var(--grad); display: grid; place-items: center; font-weight: 800; color: #fff; font-size: 12px; box-shadow: 0 4px 14px -4px rgba(139,92,246,0.6); }
-    .brand-txt { display: flex; flex-direction: column; min-width: 0; }
-    .brand-title { font-weight: 800; font-size: 15px; letter-spacing: -0.02em; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-    .brand-sub { font-size: 11px; color: var(--fg-muted); }
-    .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgba(148, 163, 184, 0.12); border: 1px solid var(--border); color: var(--fg-muted); white-space: nowrap; }
-    .pill.ok { background: var(--success-soft); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.35); }
-    .pill.err { background: var(--danger-soft); color: #fda4af; border-color: rgba(244, 63, 94, 0.35); }
-    .pill.warn { background: var(--warn-soft); color: #fcd34d; border-color: rgba(245, 158, 11, 0.35); }
-    .pill.info { background: var(--info-soft); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.35); }
-    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--fg-faint); display: inline-block; }
-    .dot.on { background: var(--success); box-shadow: 0 0 8px rgba(16, 185, 129, 0.75); }
-    .dot.off { background: var(--danger); }
-    .current { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 11px; background: linear-gradient(135deg, rgba(34, 211, 238, 0.14), rgba(16, 24, 44, 0.85)); border: 1px solid rgba(34, 211, 238, 0.32); }
-    .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .kpi { padding: 9px 10px; border-radius: 10px; background: var(--card); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
-    .kpi-val { font-size: 18px; font-weight: 800; font-family: var(--mono); color: var(--fg); }
-    .kpi-lbl { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--fg-faint); font-weight: 700; }
-    .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .bar h2 { margin: 0; font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--fg-muted); }
-    .search { width: 150px; padding: 6px 9px; border-radius: 8px; border: 1px solid var(--border); background: rgba(9, 14, 28, 0.78); color: var(--fg); font: inherit; font-size: 12px; outline: none; }
-    .search:focus { border-color: var(--primary); }
-    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border-radius: 9px; border: 1px solid transparent; padding: 8px 12px; font: inherit; font-weight: 600; font-size: 12px; cursor: pointer; white-space: nowrap; transition: filter 0.15s, background 0.15s; }
-    .btn.sm { padding: 5px 10px; border-radius: 8px; }
-    .btn.primary { background: var(--grad); color: #fff; box-shadow: 0 6px 16px -8px rgba(139, 92, 246, 0.7); }
-    .btn.primary:hover { filter: brightness(1.08); }
-    .btn.green { background: var(--success-soft); border-color: rgba(16, 185, 129, 0.42); color: #6ee7b7; }
-    .btn.ghost { background: rgba(148, 163, 184, 0.1); border-color: var(--border); color: var(--fg); }
-    .btn.ghost:hover { background: rgba(148, 163, 184, 0.2); }
-    .btn.danger { background: var(--danger-soft); border-color: rgba(244, 63, 94, 0.38); color: #fda4af; }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .quick { padding: 10px 12px; border-radius: 12px; background: rgba(13, 21, 38, 0.92); border: 1px solid rgba(139, 92, 246, 0.35); display: flex; flex-direction: column; gap: 7px; }
-    .quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .quick label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--fg-muted); }
-    .quick-input { width: 100%; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: rgba(9, 14, 28, 0.85); color: var(--fg); font: inherit; font-size: 12px; outline: none; resize: vertical; }
-    .quick-input:focus { border-color: var(--primary); }
-    .list { display: flex; flex-direction: column; gap: 8px; flex: 1; overflow-y: auto; }
-    .card { display: flex; flex-direction: column; gap: 7px; padding: 11px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); transition: border-color 0.15s; }
-    .card:hover { border-color: rgba(139, 92, 246, 0.38); }
-    .card.running { border-left: 3px solid #22d3ee; }
-    .card.done { border-left: 3px solid var(--success); }
-    .card.failed { border-left: 3px solid var(--danger); }
-    .card-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-    .card-title { font-weight: 700; font-size: 13px; color: var(--fg); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-    .card-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; color: var(--fg-muted); }
-    .card-id { font-family: var(--mono); font-size: 10.5px; color: var(--fg-faint); }
-    .q-msg { padding: 7px 9px; border-radius: 8px; background: rgba(7,11,20,0.55); border: 1px solid var(--border); font-size: 12px; white-space: pre-wrap; word-break: break-word; max-height: 84px; overflow-y: auto; }
-    .q-wait { font-size: 11.5px; color: var(--warn); }
-    .q-err { font-size: 11.5px; color: #fda4af; white-space: pre-wrap; word-break: break-word; }
-    .card-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
-    .empty { padding: 24px 14px; text-align: center; color: var(--fg-muted); border: 1px dashed var(--border); border-radius: 12px; }
-    .toast { position: fixed; bottom: 12px; left: 12px; right: 12px; padding: 9px 12px; border-radius: 10px; background: rgba(13, 21, 38, 0.96); border: 1px solid rgba(139, 92, 246, 0.45); box-shadow: 0 12px 28px -10px rgba(0,0,0,0.75); font-size: 12px; z-index: 50; }
-    .toast.error { border-color: rgba(244, 63, 94, 0.5); }
-    .footer { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--fg-faint); padding-top: 2px; }
-    .footer a { color: #c4b5fd; text-decoration: none; }
+    /* Cohesive top console */
+    .console {
+      display: flex; flex-direction: column; gap: 10px; padding: 12px 14px;
+      border-radius: 16px; background: var(--q-panel); border: 1px solid var(--q-line);
+      box-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+    .console__top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand__logo { width: 34px; height: 34px; border-radius: 11px; overflow: hidden; flex-shrink: 0; border: 1px solid var(--q-line-hi); background: #081d26; display: grid; place-items: center; }
+    .brand__logo svg { width: 34px; height: 34px; display: block; }
+    .brand__txt { display: flex; flex-direction: column; min-width: 0; }
+    .brand__title { font-weight: 800; font-size: 15px; letter-spacing: -0.02em; background: var(--q-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .brand__sub { font-size: 10.5px; color: var(--q-muted); letter-spacing: 0.02em; text-transform: uppercase; font-weight: 600; }
+    .status-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; border: 1px solid var(--q-line); background: rgba(8, 28, 36, 0.8); color: var(--q-muted); white-space: nowrap; }
+    .status-pill.ok { color: #6ee7b7; border-color: rgba(16, 185, 129, 0.45); background: var(--q-emerald-soft); }
+    .status-pill.err { color: #fda4af; border-color: rgba(251, 113, 133, 0.45); background: var(--q-rose-soft); }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
+    /* Segmented stats ribbon */
+    .ribbon { display: grid; grid-template-columns: repeat(3, 1fr); border-radius: 12px; overflow: hidden; border: 1px solid var(--q-line); background: rgba(6, 22, 30, 0.72); }
+    .stat { padding: 9px 12px; display: flex; flex-direction: column; gap: 1px; border-right: 1px solid var(--q-line); }
+    .stat:last-child { border-right: none; }
+    .stat__num { font-family: var(--mono); font-size: 20px; font-weight: 800; line-height: 1.1; }
+    .stat--wait .stat__num { color: var(--q-amber); }
+    .stat--sched .stat__num { color: var(--q-mint); }
+    .stat--done .stat__num { color: var(--q-emerald); }
+    .stat__lbl { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--q-dim); font-weight: 700; }
+    /* Target bar */
+    .target-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 11px; border-radius: 10px; background: var(--q-grad-soft); border: 1px solid var(--q-line-hi); }
+    .target-bar__label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; color: #99f6e4; }
+    .target-bar__id { font-family: var(--mono); font-size: 11px; color: var(--q-text); margin-top: 1px; }
+    .console__actions { display: flex; gap: 7px; flex-wrap: wrap; }
+    /* Buttons */
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border-radius: 9px; border: 1px solid transparent; padding: 7px 12px; font: inherit; font-weight: 700; font-size: 12px; cursor: pointer; white-space: nowrap; transition: transform .12s, filter .15s, background .15s; }
+    .btn:active { transform: translateY(1px); }
+    .btn--primary { background: var(--q-grad); color: #04201c; box-shadow: 0 8px 18px -10px rgba(16, 185, 129, 0.8); }
+    .btn--primary:hover { filter: brightness(1.08); }
+    .btn--ghost { background: rgba(45, 212, 191, 0.08); border-color: var(--q-line); color: #99f6e4; }
+    .btn--ghost:hover { background: rgba(45, 212, 191, 0.18); }
+    .btn--warn { background: var(--q-amber-soft); border-color: rgba(245, 158, 11, 0.38); color: #fcd34d; }
+    .btn--danger { background: var(--q-rose-soft); border-color: rgba(251, 113, 133, 0.38); color: #fda4af; }
+    .btn--sm { padding: 5px 10px; border-radius: 8px; font-size: 11.5px; }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    /* Quick form */
+    .quick { display: flex; flex-direction: column; gap: 9px; padding: 12px 14px; border-radius: 14px; background: var(--q-panel-hi); border: 1px solid var(--q-line-hi); }
+    .quick__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .quick__title { font-size: 12.5px; font-weight: 800; color: var(--q-text); }
+    .quick__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .field { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; font-weight: 600; color: var(--q-muted); }
+    .input { width: 100%; padding: 7px 9px; border-radius: 9px; border: 1px solid var(--q-line); background: rgba(5, 18, 25, 0.9); color: var(--q-text); font: inherit; font-size: 12px; outline: none; resize: vertical; }
+    .input:focus { border-color: var(--q-mint); box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.16); }
+    .input::placeholder { color: var(--q-dim); }
+    /* Section bar */
+    .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; }
+    .bar__title { margin: 0; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.09em; color: var(--q-muted); }
+    .bar__count { font-family: var(--mono); font-weight: 500; color: var(--q-dim); margin-left: 4px; }
+    .search { width: 140px; padding: 6px 10px; border-radius: 9px; border: 1px solid var(--q-line); background: rgba(5, 18, 25, 0.85); color: var(--q-text); font: inherit; font-size: 12px; outline: none; }
+    .search:focus { border-color: var(--q-mint); }
+    /* Queue rows — distinct vertical rail design */
+    .list { display: flex; flex-direction: column; gap: 9px; flex: 1; overflow-y: auto; padding-bottom: 2px; }
+    .row { position: relative; display: flex; flex-direction: column; gap: 7px; padding: 12px 13px 12px 17px; border-radius: 12px; background: var(--q-panel); border: 1px solid var(--q-line); overflow: hidden; transition: border-color .15s; }
+    .row:hover { border-color: var(--q-line-hi); }
+    .row::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: linear-gradient(180deg, var(--q-amber), var(--q-mint)); opacity: .85; }
+    .row.is-running::before { background: linear-gradient(180deg, var(--q-sky), var(--q-mint)); }
+    .row.is-done::before { background: var(--q-emerald); }
+    .row.is-failed::before { background: var(--q-rose); }
+    .row.is-cancelled::before { background: var(--q-dim); }
+    .row__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .row__title { font-weight: 800; font-size: 13px; color: var(--q-text); flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .row__badge { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--q-line); background: rgba(45, 212, 191, 0.1); color: #99f6e4; white-space: nowrap; }
+    .row__badge.is-done { background: var(--q-emerald-soft); color: #6ee7b7; border-color: rgba(16,185,129,.4); }
+    .row__badge.is-failed { background: var(--q-rose-soft); color: #fda4af; border-color: rgba(251,113,133,.4); }
+    .row__badge.is-running { background: rgba(56,189,248,.14); color: #7dd3fc; border-color: rgba(56,189,248,.4); }
+    .row__badge.is-warn { background: var(--q-amber-soft); color: #fcd34d; border-color: rgba(245,158,11,.4); }
+    .flow { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; font-size: 11px; color: var(--q-muted); }
+    .flow__chip { padding: 2px 7px; border-radius: 6px; background: rgba(8, 28, 36, 0.85); border: 1px solid var(--q-line); font-weight: 600; }
+    .flow__arrow { color: var(--q-amber); font-weight: 800; }
+    .msg { padding: 8px 10px; border-radius: 9px; background: rgba(4, 14, 20, 0.72); border: 1px solid var(--q-line); border-left: 2px solid var(--q-mint); font-size: 12px; white-space: pre-wrap; word-break: break-word; max-height: 86px; overflow-y: auto; color: #d5f5ef; }
+    .wait { font-size: 11.5px; color: #fcd34d; display: flex; align-items: center; gap: 5px; }
+    .err { font-size: 11.5px; color: #fda4af; background: rgba(251, 113, 133, 0.08); border: 1px solid rgba(251, 113, 133, 0.25); padding: 6px 8px; border-radius: 7px; white-space: pre-wrap; word-break: break-word; }
+    .row__meta { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11px; color: var(--q-dim); }
+    .row__meta strong { color: var(--q-muted); font-weight: 600; }
+    .row__actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .empty { padding: 26px 16px; text-align: center; color: var(--q-muted); border: 1px dashed var(--q-line-hi); border-radius: 14px; background: rgba(8, 24, 33, 0.5); display: flex; flex-direction: column; gap: 5px; }
+    .empty strong { color: var(--q-text); }
+    .footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 2px 0; font-size: 10.5px; color: var(--q-dim); border-top: 1px solid var(--q-line); }
+    .footer a { color: #5eead4; text-decoration: none; font-weight: 600; }
     .footer a:hover { text-decoration: underline; }
+    .footer__brand { display: inline-flex; align-items: center; gap: 6px; }
+    .footer__mark { width: 16px; height: 16px; border-radius: 5px; display: inline-grid; place-items: center; background: var(--q-grad); color: #04201c; font-weight: 900; font-size: 8.5px; }
+    .toast { position: fixed; bottom: 12px; left: 12px; right: 12px; padding: 9px 12px; border-radius: 10px; background: rgba(6, 28, 34, 0.97); border: 1px solid var(--q-line-hi); color: var(--q-text); box-shadow: 0 14px 30px -10px rgba(0,0,0,.8); font-size: 12px; z-index: 50; }
+    .toast.is-err { border-color: rgba(251, 113, 133, 0.55); color: #fda4af; }
   </style>
 </head>
 <body>
-  <div class="header">
-    <div class="brand">
-      <div class="logo">NP</div>
-      <div class="brand-txt">
-        <span class="brand-title">Queue</span>
-        <span class="brand-sub">Session chaining &amp; scheduled messages</span>
+  <section class="console">
+    <div class="console__top">
+      <div class="brand">
+        <div class="brand__logo" aria-hidden="true">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="34" height="34">
+            <defs>
+              <linearGradient id="npqBg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#062e2b"/><stop offset="55%" stop-color="#0b1e2e"/><stop offset="100%" stop-color="#0a1420"/>
+              </linearGradient>
+              <linearGradient id="npqRing" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#2dd4bf"/><stop offset="55%" stop-color="#10b981"/><stop offset="100%" stop-color="#f59e0b"/>
+              </linearGradient>
+              <linearGradient id="npqBar" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#34d399"/><stop offset="100%" stop-color="#fbbf24"/>
+              </linearGradient>
+            </defs>
+            <rect width="64" height="64" rx="18" fill="url(#npqBg)"/>
+            <circle cx="52" cy="10" r="26" fill="#10b981" fill-opacity="0.22"/>
+            <circle cx="10" cy="54" r="24" fill="#0ea5e9" fill-opacity="0.2"/>
+            <circle cx="32" cy="32" r="23" fill="none" stroke="url(#npqRing)" stroke-width="1.6" stroke-opacity="0.4" stroke-dasharray="5 4"/>
+            <rect x="1.5" y="1.5" width="61" height="61" rx="16.5" fill="none" stroke="url(#npqRing)" stroke-width="2" stroke-opacity="0.7"/>
+            <rect x="17" y="16" width="30" height="8" rx="4" fill="url(#npqBar)" fill-opacity="0.95"/>
+            <rect x="17" y="27.5" width="24" height="8" rx="4" fill="#10b981" fill-opacity="0.55"/>
+            <rect x="17" y="39" width="17" height="8" rx="4" fill="#0ea5e9" fill-opacity="0.5"/>
+            <circle cx="43.5" cy="43" r="6.5" fill="#0b1e2e" stroke="#fbbf24" stroke-width="1.8"/>
+            <path d="M41.2 39.9v6.2l5.2-3.1-5.2-3.1Z" fill="#fbbf24"/>
+            <circle cx="51.5" cy="17.5" r="2" fill="#34d399"/>
+          </svg>
+        </div>
+        <div class="brand__txt">
+          <span class="brand__title">Queue</span>
+          <span class="brand__sub">Session scheduler &amp; chain runner</span>
+        </div>
+      </div>
+      <span class="status-pill" id="daemonPill"><span class="status-dot"></span> Checking…</span>
+    </div>
+
+    <div class="ribbon">
+      <div class="stat stat--wait"><span class="stat__num" id="kpiWaiting">0</span><span class="stat__lbl">Waiting</span></div>
+      <div class="stat stat--sched"><span class="stat__num" id="kpiPending">0</span><span class="stat__lbl">Scheduled</span></div>
+      <div class="stat stat--done"><span class="stat__num" id="kpiDone">0</span><span class="stat__lbl">Completed</span></div>
+    </div>
+
+    <div class="target-bar">
+      <div style="min-width:0">
+        <div class="target-bar__label">Current conversation</div>
+        <div class="target-bar__id" id="currentId">—</div>
+      </div>
+      <div class="console__actions">
+        <button class="btn btn--primary btn--sm" id="newQueueBtn">+ New Item</button>
+        <button class="btn btn--ghost btn--sm" id="quickToggleBtn">Quick Message</button>
       </div>
     </div>
-    <span class="pill" id="daemonPill"><span class="dot"></span> Checking…</span>
-  </div>
+  </section>
 
-  <div class="current">
-    <div style="min-width:0">
-      <div style="font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:#67e8f9;font-weight:700">Current conversation</div>
-      <div class="card-id" id="currentId">—</div>
+  <section class="quick" id="quickBox" hidden>
+    <div class="quick__head">
+      <span class="quick__title">Quick Queue Message</span>
+      <span style="font-family:var(--mono);font-size:10.5px;color:var(--q-dim)">fires after sessions go idle</span>
     </div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap">
-      <button class="btn primary sm" id="newQueueBtn">+ New Queue Item</button>
-      <button class="btn ghost sm" id="quickToggleBtn">Quick Message</button>
-    </div>
-  </div>
-
-  <div class="kpis">
-    <div class="kpi"><span class="kpi-val" id="kpiWaiting">0</span><span class="kpi-lbl">Waiting</span></div>
-    <div class="kpi"><span class="kpi-val" id="kpiPending">0</span><span class="kpi-lbl">Scheduled</span></div>
-    <div class="kpi"><span class="kpi-val" id="kpiDone">0</span><span class="kpi-lbl">Completed</span></div>
-  </div>
-
-  <div class="quick" id="quickBox" hidden>
-    <div style="display:flex;justify-content:space-between;align-items:center">
-      <strong style="font-size:12.5px">Quick Queue Message</strong>
-      <span class="card-id">Send after sessions finish or on delay</span>
-    </div>
-    <div class="quick-grid">
-      <label>Wait for conversation ID(s) (comma-separated)
-        <input class="quick-input" id="qqAfter" placeholder="conv-id-1, conv-id-2" />
+    <div class="quick__grid">
+      <label class="field">Wait for conversation ID(s) (comma-separated)
+        <input class="input" id="qqAfter" placeholder="conv-id-1, conv-id-2" />
       </label>
-      <label>Target conversation ID (blank = create new session)
-        <input class="quick-input" id="qqTarget" placeholder="target conv id" />
+      <label class="field">Target conversation ID (blank = new session)
+        <input class="input" id="qqTarget" placeholder="target conv id" />
       </label>
-      <label>Title
-        <input class="quick-input" id="qqTitle" placeholder="Queue item title" />
+      <label class="field">Title
+        <input class="input" id="qqTitle" placeholder="Queue item title" />
       </label>
-      <label>Delay seconds (optional)
-        <input class="quick-input" id="qqDelay" type="number" min="0" value="0" />
+      <label class="field">Delay (seconds, optional)
+        <input class="input" id="qqDelay" type="number" min="0" value="0" />
       </label>
     </div>
-    <label style="display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--fg-muted)">Message
-      <textarea class="quick-input" id="qqMessage" rows="3" placeholder="Message to send when triggered…"></textarea>
+    <label class="field">Message
+      <textarea class="input" id="qqMessage" rows="3" placeholder="Message to send when triggered…"></textarea>
     </label>
-    <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:2px">
-      <button class="btn ghost sm" id="qqCancelBtn">Cancel</button>
-      <button class="btn primary sm" id="qqSubmitBtn">Add to Queue</button>
+    <div style="display:flex;justify-content:flex-end;gap:7px">
+      <button class="btn btn--ghost btn--sm" id="qqCancelBtn">Cancel</button>
+      <button class="btn btn--primary btn--sm" id="qqSubmitBtn">Add to Queue</button>
     </div>
-  </div>
+  </section>
 
   <div class="bar">
-    <h2>Queue Items <span id="queueCount" style="font-weight:500;font-family:var(--mono)"></span></h2>
+    <h2 class="bar__title">Queue Items <span class="bar__count" id="queueCount"></span></h2>
     <div style="display:flex;gap:6px;align-items:center">
       <input type="search" class="search" id="searchInput" placeholder="Filter…" />
-      <button class="btn ghost sm" id="refreshBtn" title="Refresh">↻</button>
+      <button class="btn btn--ghost btn--sm" id="refreshBtn" title="Refresh">↻</button>
     </div>
   </div>
 
   <main class="list" id="list">
-    <div class="empty">Loading queue…</div>
+    <div class="empty"><strong>Loading queue…</strong></div>
   </main>
 
-  <div class="footer">
-    <span>Built by <strong style="color:var(--fg-muted)">Nerdy Prince</strong></span>
+  <footer class="footer">
+    <span class="footer__brand"><span class="footer__mark">NP</span> Built by <strong style="color:var(--q-muted)">Nerdy Prince</strong></span>
     <span><a href="https://github.com/Nerdy-Prince/antigravity-babysit" target="_blank" rel="noopener">GitHub</a> · <a href="https://x.com/Nerdy_Prince1" target="_blank" rel="noopener">@Nerdy_Prince1</a></span>
-  </div>
+  </footer>
 
   <div class="toast" id="toast" hidden></div>
 
@@ -190,20 +255,10 @@
       return String(v == null ? '' : v)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
-    function relTime(ms) {
-      if (!ms) return '—';
-      var d = Date.now() - Number(ms);
-      if (!isFinite(d)) return '—';
-      if (d < 5000) return 'just now';
-      if (d < 60000) return Math.round(d / 1000) + 's ago';
-      if (d < 3600000) return Math.floor(d / 60000) + 'm ago';
-      if (d < 86400000) return Math.floor(d / 3600000) + 'h ago';
-      return Math.floor(d / 86400000) + 'd ago';
-    }
     function toast(msg, isErr) {
       var el = $('toast');
       el.textContent = msg;
-      el.className = 'toast' + (isErr ? ' error' : '');
+      el.className = 'toast' + (isErr ? ' is-err' : '');
       el.hidden = false;
       clearTimeout(toast._t);
       toast._t = setTimeout(function () { el.hidden = true; }, 2800);
@@ -216,7 +271,6 @@
         Object.keys(vars).forEach(function (k) { document.documentElement.style.setProperty(k, vars[k]); });
       }
     }
-
     function sendRpc(method, params) {
       return new Promise(function (resolve, reject) {
         if (!state.connected) { reject(new Error('Host bridge not connected')); return; }
@@ -316,8 +370,8 @@
 
     function renderHeader() {
       var pill = $('daemonPill');
-      pill.className = 'pill ' + (state.daemonOnline ? 'ok' : 'err');
-      pill.innerHTML = '<span class="dot ' + (state.daemonOnline ? 'on' : 'off') + '"></span>' + (state.daemonOnline ? 'Daemon Online' : 'Daemon Offline');
+      pill.className = 'status-pill ' + (state.daemonOnline ? 'ok' : 'err');
+      pill.innerHTML = '<span class="status-dot"></span>' + (state.daemonOnline ? 'Online' : 'Offline');
       var cur = state.currentConversationId;
       $('currentId').textContent = cur ? cur.slice(0, 20) + (cur.length > 20 ? '…' : '') : '—';
     }
@@ -340,36 +394,43 @@
       });
       var list = $('list');
       if (!items.length) {
-        list.innerHTML = '<div class="empty">No queue items yet.<br>Click <strong>+ New Queue Item</strong> or use <code>queue_add</code>.</div>';
+        list.innerHTML = '<div class="empty"><strong>No queue items yet</strong><span>Click <strong>+ New Item</strong> or ask your agent to call <code>queue_add</code>.</span></div>';
         reportSize();
         return;
       }
       list.innerHTML = items.map(function (i) {
-        var badgeCls = i.status === 'done' ? 'ok' : i.status === 'failed' ? 'err' : i.status === 'running' ? 'info' : (i.status === 'waiting_network' || i.status === 'cancelled' ? 'warn' : '');
-        var cls = i.status === 'running' ? 'running' : i.status === 'done' ? 'done' : i.status === 'failed' ? 'failed' : '';
+        var st = i.status || 'pending';
+        var rowCls = st === 'running' ? 'is-running' : st === 'done' ? 'is-done' : st === 'failed' ? 'is-failed' : st === 'cancelled' ? 'is-cancelled' : '';
+        var badgeCls = st === 'done' ? 'is-done' : st === 'failed' ? 'is-failed' : st === 'running' ? 'is-running' : (st === 'waiting_network' || st === 'cancelled') ? 'is-warn' : '';
         var action = i.action || {};
         var msgs = Array.isArray(action.messages) ? action.messages : [];
         var target = action.conversationId || (i.actionState && i.actionState.createdConversationId) || '';
-        var isTerminal = ['done', 'failed', 'cancelled'].indexOf(i.status) !== -1;
+        var isTerminal = ['done', 'failed', 'cancelled'].indexOf(st) !== -1;
         var waitHtml = '';
         if (!isTerminal && i.triggerHuman) {
-          waitHtml = '<div class="q-wait">⏳ ' + esc(i.triggerHuman) + (i.status === 'waiting_sessions' ? ' — waiting for sessions to go idle' : '') + '</div>';
+          waitHtml = '<div class="wait">⏳ ' + esc(i.triggerHuman) + (st === 'waiting_sessions' ? ' — waiting for idle' : '') + '</div>';
         }
-        return '<article class="card ' + cls + '">' +
-          '<div class="card-row"><div class="card-title">' + esc(i.title || 'Untitled') + '</div>' +
-          '<span class="pill ' + badgeCls + '">' + esc(String(i.status || '').replace(/_/g, ' ')) + '</span></div>' +
-          '<div class="card-meta">' +
-            '<span class="pill info">' + esc(i.triggerHuman || (i.trigger && i.trigger.type) || 'manual') + '</span>' +
-            '<span class="pill">' + esc(i.actionHuman || action.type || '') + '</span>' +
-            (target ? '<span class="card-id">' + esc(String(target).slice(0, 10)) + '</span>' : '') +
+        return '<article class="row ' + rowCls + '">' +
+          '<div class="row__top"><div class="row__title">' + esc(i.title || 'Untitled') + '</div>' +
+          '<span class="row__badge ' + badgeCls + '">' + esc(st.replace(/_/g, ' ')) + '</span></div>' +
+          '<div class="flow">' +
+            '<span class="flow__chip">' + esc(i.triggerHuman || (i.trigger && i.trigger.type) || 'manual') + '</span>' +
+            '<span class="flow__arrow">→</span>' +
+            '<span class="flow__chip">' + esc(i.actionHuman || action.type || '') + '</span>' +
+            (target ? '<span class="flow__chip" style="font-family:var(--mono)">' + esc(String(target).slice(0, 10)) + '</span>' : '') +
           '</div>' +
-          (msgs.length ? '<div class="q-msg">' + esc(msgs.join('\n')) + '</div>' : '') +
+          (msgs.length ? '<div class="msg">' + esc(msgs.join('\n')) + '</div>' : '') +
           waitHtml +
-          (i.lastError ? '<div class="q-err">' + esc(String(i.lastError).slice(0, 200)) + '</div>' : '') +
-          '<div class="card-actions">' +
-            (!isTerminal ? '<button class="btn primary sm" data-qact="run" data-qid="' + esc(i.id) + '">Run Now</button>' : '<button class="btn ghost sm" data-qact="run" data-qid="' + esc(i.id) + '">Run Again</button>') +
-            (!isTerminal ? '<button class="btn ghost sm" data-qact="cancel" data-qid="' + esc(i.id) + '">Cancel</button>' : '') +
-            '<button class="btn danger sm" data-qact="remove" data-qid="' + esc(i.id) + '">✕</button>' +
+          (i.lastError ? '<div class="err">' + esc(String(i.lastError).slice(0, 200)) + '</div>' : '') +
+          '<div class="row__meta">' +
+            '<span>Attempts <strong>' + (i.attempts || 0) + '/' + (i.maxAttempts || 3) + '</strong></span>' +
+            (i.completedAt ? '<span>Completed <strong>' + new Date(i.completedAt).toLocaleString() + '</strong></span>' : '') +
+            (i.result && i.result.summary ? '<span><strong>' + esc(String(i.result.summary).slice(0, 70)) + '</strong></span>' : '') +
+          '</div>' +
+          '<div class="row__actions">' +
+            (!isTerminal ? '<button class="btn btn--primary btn--sm" data-qact="run" data-qid="' + esc(i.id) + '">Run Now</button>' : '<button class="btn btn--ghost btn--sm" data-qact="run" data-qid="' + esc(i.id) + '">Run Again</button>') +
+            (!isTerminal ? '<button class="btn btn--warn btn--sm" data-qact="cancel" data-qid="' + esc(i.id) + '">Cancel</button>' : '') +
+            '<button class="btn btn--danger btn--sm" data-qact="remove" data-qid="' + esc(i.id) + '">Remove</button>' +
           '</div></article>';
       }).join('');
       list.querySelectorAll('[data-qact]').forEach(function (btn) {
@@ -413,10 +474,7 @@
     $('quickToggleBtn').addEventListener('click', function () {
       var box = $('quickBox');
       box.hidden = !box.hidden;
-      if (!box.hidden) {
-        $('qqTitle').value = 'Follow-up message';
-        $('qqTitle').focus();
-      }
+      if (!box.hidden) { $('qqTitle').value = 'Follow-up message'; $('qqTitle').focus(); }
       reportSize();
     });
     $('newQueueBtn').addEventListener('click', function () {

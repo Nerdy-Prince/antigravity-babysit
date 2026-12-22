@@ -95,7 +95,55 @@ export function installPlugin(overrideConfigDir = null) {
     fs.copyFileSync(mcpConfigSrc, path.join(target, 'mcp_config.json'));
   }
 
-  return { target, configDir };
+  // ---------------------------------------------------------------- Dedicated Queue plugin (separate sidebar entry with its own icon/theme)
+  const queueTarget = path.join(pluginsDir, 'antigravity-queue');
+  ensureDir(queueTarget);
+  const queuePluginJson = {
+    name: 'antigravity-queue',
+    displayName: 'Antigravity Queue',
+    logo: 'assets/logo.svg',
+    author: {
+      name: 'Nerdy Prince',
+      url: 'https://github.com/Nerdy-Prince',
+    },
+    homepage: 'https://github.com/Nerdy-Prince/antigravity-babysit',
+    repository: {
+      type: 'git',
+      url: 'https://github.com/Nerdy-Prince/antigravity-babysit',
+    },
+    description: 'Schedule Antigravity session messages and follow-up sessions after other sessions finish — dedicated Queue panel for the Babysit daemon.',
+  };
+  fs.writeFileSync(path.join(queueTarget, 'plugin.json'), JSON.stringify(queuePluginJson, null, 2) + '\n');
+
+  const queueAssetsDir = path.join(queueTarget, 'assets');
+  ensureDir(queueAssetsDir);
+  const queueLogoSrc = path.join(PROJECT_ROOT, 'ui', 'queue-logo.svg');
+  if (fs.existsSync(queueLogoSrc)) {
+    fs.copyFileSync(queueLogoSrc, path.join(queueAssetsDir, 'logo.svg'));
+  }
+
+  const queueSkillSrc = path.join(PROJECT_ROOT, 'plugin', 'skills', 'queue', 'SKILL.md');
+  if (fs.existsSync(queueSkillSrc)) {
+    const qSkillDir = path.join(queueTarget, 'skills', 'queue');
+    ensureDir(qSkillDir);
+    fs.copyFileSync(queueSkillSrc, path.join(qSkillDir, 'SKILL.md'));
+  }
+
+  if (fs.existsSync(mcpSrc)) {
+    copyDirRecursive(mcpSrc, path.join(queueTarget, 'mcp'));
+  }
+  const queueMcpConfig = {
+    mcpServers: {
+      queue: {
+        command: 'node',
+        args: ['${PLUGIN_ROOT}/mcp/babysit-mcp.mjs'],
+        env: { BABYSIT_SURFACE: 'queue' },
+      },
+    },
+  };
+  fs.writeFileSync(path.join(queueTarget, 'mcp_config.json'), JSON.stringify(queueMcpConfig, null, 2) + '\n');
+
+  return { target, queueTarget, configDir };
 }
 
 export function installSystemdService({ yes = false, execBin = null } = {}) {

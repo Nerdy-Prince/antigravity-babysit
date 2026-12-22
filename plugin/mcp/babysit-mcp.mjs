@@ -651,6 +651,11 @@ const TOOLS = [
 
 const TOOL_MAP = new Map(TOOLS.map((t) => [t.name, t]));
 
+const SURFACE = (process.env.BABYSIT_SURFACE || 'all').toLowerCase();
+const QUEUE_SURFACE_TOOLS = new Set(['queue_panel', 'queue_panel_state']);
+const VISIBLE_TOOLS =
+  SURFACE === 'queue' ? TOOLS.filter((t) => QUEUE_SURFACE_TOOLS.has(t.name)) : TOOLS;
+
 function rpcResult(id, result) {
   return { jsonrpc: '2.0', id, result };
 }
@@ -693,7 +698,7 @@ async function handleMessage(msg) {
   }
 
   if (method === 'tools/list') {
-    const tools = TOOLS.map((t) => ({
+    const tools = VISIBLE_TOOLS.map((t) => ({
       name: t.name,
       title: t.title,
       description: t.description,
@@ -727,7 +732,7 @@ async function handleMessage(msg) {
   }
 
   if (method === 'resources/list') {
-    const resources = [
+    const allResources = [
       {
         uri: APP_URI,
         name: 'Babysit Panel',
@@ -749,6 +754,7 @@ async function handleMessage(msg) {
         },
       },
     ];
+    const resources = SURFACE === 'queue' ? allResources.filter((r) => r.uri === QUEUE_APP_URI) : allResources;
     if (id !== undefined) writeMessage(rpcResult(id, { resources }));
     return;
   }
