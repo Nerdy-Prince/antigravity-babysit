@@ -701,9 +701,10 @@ const TOOLS = [
 const TOOL_MAP = new Map(TOOLS.map((t) => [t.name, t]));
 
 const SURFACE = (process.env.BABYSIT_SURFACE || 'all').toLowerCase();
-const QUEUE_SURFACE_TOOLS = new Set(['queue_panel', 'queue_panel_state']);
 const VISIBLE_TOOLS =
-  SURFACE === 'queue' ? TOOLS.filter((t) => QUEUE_SURFACE_TOOLS.has(t.name)) : TOOLS;
+  SURFACE === 'queue'
+    ? TOOLS.filter((t) => t.name === 'queue_panel' || t.name.startsWith('queue_'))
+    : TOOLS.filter((t) => t.name !== 'queue_panel');
 
 function rpcResult(id, result) {
   return { jsonrpc: '2.0', id, result };
@@ -747,13 +748,21 @@ async function handleMessage(msg) {
   }
 
   if (method === 'tools/list') {
-    const tools = VISIBLE_TOOLS.map((t) => ({
-      name: t.name,
-      title: t.title,
-      description: t.description,
-      inputSchema: t.inputSchema,
-      ...(t._meta ? { _meta: t._meta } : {}),
-    }));
+    const tools = VISIBLE_TOOLS.map((t) => {
+      let meta = t._meta;
+      // In the dedicated queue plugin surface, keep queue_* model tools hidden from the model
+      // (they remain callable by its MCP App UI), while still exposing queue_panel/queue_panel_state.
+      if (SURFACE === 'queue' && t.name.startsWith('queue_') && t.name !== 'queue_panel' && t.name !== 'queue_panel_state') {
+        meta = { ...(t._meta || {}), ui: { ...(t._meta?.ui || {}), visibility: ['app'] } };
+      }
+      return {
+        name: t.name,
+        title: t.title,
+        description: t.description,
+        inputSchema: t.inputSchema,
+        ...(meta ? { _meta: meta } : {}),
+      };
+    });
     if (id !== undefined) writeMessage(rpcResult(id, { tools }));
     return;
   }
@@ -803,7 +812,7 @@ async function handleMessage(msg) {
         },
       },
     ];
-    const resources = SURFACE === 'queue' ? allResources.filter((r) => r.uri === QUEUE_APP_URI) : allResources;
+    const resources = SURFACE === 'queue' ? allResources.filter((r) => r.uri === QUEUE_APP_URI) : allResources.filter((r) => r.uri === APP_URI);
     if (id !== undefined) writeMessage(rpcResult(id, { resources }));
     return;
   }
