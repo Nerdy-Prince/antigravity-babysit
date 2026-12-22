@@ -257,7 +257,7 @@
             delete state.pending[id];
             reject(new Error('RPC timeout: ' + method));
           }
-        }, 12000);
+        }, 20000);
       });
     }
 
@@ -561,8 +561,21 @@
         renderList();
         renderQueueList();
       } catch (e) {
-        state.daemonOnline = false;
+        // Keep the panel usable even if a poll fails transiently:
+        // only mark offline when the daemon is genuinely unreachable (health check fails).
+        var stillOnline = false;
+        try {
+          var res = await fetch('http://127.0.0.1:4789/api/health', { signal: AbortSignal.timeout(2000) });
+          stillOnline = res.ok;
+        } catch (_) { stillOnline = false; }
+        state.daemonOnline = stillOnline;
         renderHeader();
+        if (!state.conversations.length) {
+          $('list').innerHTML = '<div class="empty">Could not load sessions right now.<br><span class="card-id">' + esc(e && e.message ? e.message : String(e)) + '</span><br><button class="btn ghost sm" id="retryLoadBtn" style="margin-top:8px">Retry</button></div>';
+          var rb = $('retryLoadBtn');
+          if (rb) rb.addEventListener('click', refresh);
+          reportSize();
+        }
       }
     }
 

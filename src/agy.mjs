@@ -215,10 +215,10 @@ export async function callConversationService(hub, method, body, timeoutMs = 450
   }
 }
 
-export async function listConversationsViaHub(hub, { pageSize = 100, projectId } = {}) {
+export async function listConversationsViaHub(hub, { pageSize = 100, projectId, timeoutMs = 3000 } = {}) {
   const payload = { pageSize, includeArchived: false };
   if (projectId) payload.projectId = projectId;
-  const data = await callConversationService(hub, 'ListConversations', payload);
+  const data = await callConversationService(hub, 'ListConversations', payload, timeoutMs);
   return {
     conversations: Array.isArray(data.conversations) ? data.conversations : [],
     nextPageToken: data.nextPageToken || '',

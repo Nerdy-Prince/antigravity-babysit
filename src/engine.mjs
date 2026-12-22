@@ -346,21 +346,28 @@ export class BabysitEngine {
     const results = new Map();
     const target = getTargetApp(appDataDir === 'antigravity' ? 2 : appDataDir === 'antigravity-cli' ? 0 : 1, geminiRoot);
 
-    // 1) Local SQLite / dir scan
-    const local = await listConversationsViaHub; // noop ref
-    void local;
-    const { listLocalConversationsFromDb } = await import('./agy.mjs');
+    // Short-lived cache to keep live hub RPCs cheap under frequent polling from the panel
+    const cacheKey = `${target.appDataDir}:${live ? '1' : '0'}`;
+    this._discoveryCache = this._discoveryCache || new Map();
+    const cached = this._discoveryCache.get(cacheKey);
+    const now = Date.now();
+    if (cached && now - cached.at < (live ? 2500 : 1500)) {
+      return cached.list;
+    }
+
+    // 1) Local SQLite / dir scan (fast, ~10ms)
+    const { listLocalConversationsFromDb, getActiveHub } = await import('./agy.mjs');
     const localList = await listLocalConversationsFromDb(geminiRoot, target.appDataDir);
     for (const c of localList) {
       results.set(c.id, c);
     }
 
-    // 2) Live hub RPC if available
+    // 2) Live hub RPC if available (single freshest active hub, tight timeout)
     if (live || appDataDir === 'antigravity') {
-      const hubs = readDaemonHubs(geminiRoot);
-      for (const hub of hubs.slice(0, 2)) {
+      const hub = getActiveHub({ geminiRoot, maxAgeMs: 1500 }) || readDaemonHubs(geminiRoot)[0];
+      if (hub) {
         try {
-          const { conversations } = await listConversationsViaHub(hub, { pageSize: 100 });
+          const { conversations } = await listConversationsViaHub(hub, { pageSize: 100, timeoutMs: 2500 });
           for (const c of conversations) {
             const existing = results.get(c.id) || {};
             results.set(c.id, {
@@ -375,15 +382,15 @@ export class BabysitEngine {
               source: 'hub+local',
             });
           }
-          break;
         } catch {
-          // hub may not be reachable
+          // hub may be busy — keep local snapshot (still returns 99+ conversations)
         }
       }
     }
 
     const list = Array.from(results.values());
     list.sort((a, b) => String(b.lastModified || '').localeCompare(String(a.lastModified || '')));
+    this._discoveryCache.set(cacheKey, { at: Date.now(), list });
     return list;
   }
 

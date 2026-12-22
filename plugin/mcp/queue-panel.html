@@ -279,7 +279,7 @@
         window.parent.postMessage({ jsonrpc: '2.0', id: id, method: method, params: params || {} }, '*');
         setTimeout(function () {
           if (state.pending[id]) { delete state.pending[id]; reject(new Error('RPC timeout: ' + method)); }
-        }, 12000);
+        }, 20000);
       });
     }
     function sendNotification(method, params) {
@@ -461,8 +461,19 @@
         renderHeader();
         renderList();
       } catch (e) {
-        state.daemonOnline = false;
+        var stillOnline = false;
+        try {
+          var res = await fetch('http://127.0.0.1:4789/api/health', { signal: AbortSignal.timeout(2000) });
+          stillOnline = res.ok;
+        } catch (_) { stillOnline = false; }
+        state.daemonOnline = stillOnline;
         renderHeader();
+        if (!state.items.length) {
+          $('list').innerHTML = '<div class="empty"><strong>Could not load queue right now</strong><span>' + esc(e && e.message ? e.message : String(e)) + '</span><button class="btn btn--ghost btn--sm" id="qRetryBtn" style="margin-top:6px">Retry</button></div>';
+          var rb = $('qRetryBtn');
+          if (rb) rb.addEventListener('click', refresh);
+          reportSize();
+        }
       }
     }
 

@@ -226,10 +226,11 @@ async function handleApi({ req, res, url, pathname, method, config, store, bus, 
     return sendJson(res, 200, { ok: true, probe: result });
   }
 
-  // GET /api/conversations
+  // GET /api/conversations — invalidate cache when force=1
   if (pathname === '/api/conversations' && method === 'GET') {
     const appDataDir = url.searchParams.get('app') || 'antigravity';
     const live = url.searchParams.get('live') === '1';
+    if (url.searchParams.get('force') === '1' && engine._discoveryCache) engine._discoveryCache.clear();
     const conversations = await engine.discoverConversations({ appDataDir, live });
     const sessions = engine.listSessions();
     const babysatIds = new Set(sessions.map((s) => s.conversationId));
@@ -265,6 +266,7 @@ async function handleApi({ req, res, url, pathname, method, config, store, bus, 
       return sendJson(res, 400, { ok: false, error: 'conversationId is required' });
     }
     const session = engine.addSession(body);
+    if (engine._discoveryCache) engine._discoveryCache.clear();
     return sendJson(res, 201, { ok: true, session });
   }
 

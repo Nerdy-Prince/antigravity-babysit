@@ -72,7 +72,7 @@ function loadDaemonConfig() {
   }
 }
 
-async function daemonFetch(endpoint, { method = 'GET', body = null, timeoutMs = 4000 } = {}) {
+async function daemonFetch(endpoint, { method = 'GET', body = null, timeoutMs = 12000 } = {}) {
   const { host, port } = loadDaemonConfig();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -95,7 +95,7 @@ async function daemonFetch(endpoint, { method = 'GET', body = null, timeoutMs = 
 
 async function isDaemonOnline() {
   try {
-    await daemonFetch('/api/health', { timeoutMs: 1500 });
+    await daemonFetch('/api/health', { timeoutMs: 2000 });
     return true;
   } catch {
     return false;
@@ -199,22 +199,65 @@ const TOOLS = [
         const structured = { ok: true, daemonOnline: false, status: null, conversations: [] };
         return { content: [{ type: 'text', text: 'Daemon offline' }], structuredContent: structured };
       }
-      const status = await daemonFetch('/api/status');
+      const status = await daemonFetch('/api/status', { timeoutMs: 6000 });
+      // Trim heavy fields not needed by the panel UI (keeps MCP App payload small & fast)
+      let leanStatus = status;
+      if (status && typeof status === 'object') {
+        const { models, events, config, cooldowns, ...rest } = status;
+        leanStatus = rest;
+      }
       let conversations = [];
+      let conversationsError = null;
       if (args.includeConversations !== false) {
         const appDataDir = args.appDataDir || 'antigravity';
-        const convData = await daemonFetch(`/api/conversations?app=${encodeURIComponent(appDataDir)}&live=1`);
-        conversations = convData.conversations || [];
+        try {
+          const convData = await daemonFetch(`/api/conversations?app=${encodeURIComponent(appDataDir)}&live=1`, { timeoutMs: 15000 });
+          conversations = (convData.conversations || []).map((c) => ({
+            id: c.id,
+            title: c.title || '',
+            preview: (c.preview || '').slice(0, 140),
+            runState: c.runState || 'idle',
+            stepCount: c.stepCount || 0,
+            lastModified: c.lastModified || '',
+            projectId: c.projectId || '',
+            appDataDir: c.appDataDir || appDataDir,
+            source: c.source || '',
+            isBabysat: c.isBabysat,
+            session: c.session || null,
+          }));
+        } catch (err) {
+          conversationsError = err?.message || String(err);
+          // Fall back to local-only discovery (fast, no hub RPC) if live call timed out
+          try {
+            const localData = await daemonFetch(`/api/conversations?app=${encodeURIComponent(appDataDir)}&live=0`, { timeoutMs: 6000 });
+            conversations = (localData.conversations || []).map((c) => ({
+              id: c.id,
+              title: c.title || '',
+              preview: (c.preview || '').slice(0, 140),
+              runState: c.runState || 'idle',
+              stepCount: c.stepCount || 0,
+              lastModified: c.lastModified || '',
+              projectId: c.projectId || '',
+              appDataDir: c.appDataDir || appDataDir,
+              source: c.source || '',
+              isBabysat: c.isBabysat,
+              session: c.session || null,
+            }));
+          } catch {
+            // keep empty list with error info
+          }
+        }
       }
       const structured = {
         ok: true,
         daemonOnline: true,
         currentConversationId: process.env.ANTIGRAVITY_CONVERSATION_ID || '',
-        status,
+        status: leanStatus,
         conversations,
+        conversationsError,
       };
       return {
-        content: [{ type: 'text', text: `Logged: ${status.sessions?.length || 0} babysat sessions, ${conversations.length} conversations discovered.` }],
+        content: [{ type: 'text', text: `Logged: ${leanStatus.sessions?.length || 0} babysat sessions, ${conversations.length} conversations discovered.${conversationsError ? ` (live discovery fallback: ${conversationsError})` : ''}` }],
         structuredContent: structured,
       };
     },
@@ -628,11 +671,17 @@ const TOOLS = [
           structuredContent: { ok: true, daemonOnline: false, items: [], runs: [], conversations: [] },
         };
       }
-      const data = await daemonFetch('/api/queue');
+      const data = await daemonFetch('/api/queue', { timeoutMs: 6000 });
       let conversations = [];
       if (args.includeConversations !== false) {
-        const convData = await daemonFetch(`/api/conversations?app=${encodeURIComponent(args.appDataDir || 'antigravity')}&live=1`).catch(() => ({ conversations: [] }));
-        conversations = convData.conversations || [];
+        const convData = await daemonFetch(`/api/conversations?app=${encodeURIComponent(args.appDataDir || 'antigravity')}&live=1`, { timeoutMs: 15000 }).catch(() => ({ conversations: [] }));
+        conversations = (convData.conversations || []).map((c) => ({
+          id: c.id,
+          title: c.title || '',
+          runState: c.runState || 'idle',
+          stepCount: c.stepCount || 0,
+          lastModified: c.lastModified || '',
+        }));
       }
       return {
         content: [{ type: 'text', text: `${data.items?.length || 0} queue item(s).` }],
