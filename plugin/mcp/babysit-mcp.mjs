@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const APP_URI = 'ui://antigravity-babysit/panel.html';
+const QUEUE_APP_URI = 'ui://antigravity-babysit/queue-panel.html';
 
 const PANEL_META = {
   ui: { resourceUri: APP_URI },
@@ -24,6 +25,16 @@ const PANEL_META = {
     entrypoints: [
       { type: 'aux_pane', title: 'Babysit', hideFloatingComposer: false },
       { type: 'global', title: 'Babysit' },
+    ],
+  },
+};
+
+const QUEUE_PANEL_META = {
+  ui: { resourceUri: QUEUE_APP_URI },
+  'com.google.antigravity/ui': {
+    entrypoints: [
+      { type: 'aux_pane', title: 'Queue', hideFloatingComposer: false },
+      { type: 'global', title: 'Queue' },
     ],
   },
 };
@@ -103,6 +114,18 @@ function loadPanelHtml() {
   return `<!doctype html><html><body style="font-family:system-ui;padding:16px;background:#0b1220;color:#eef2ff"><h3>Babysit panel HTML missing</h3></body></html>`;
 }
 
+function loadQueuePanelHtml() {
+  const candidates = [
+    process.env.QUEUE_PANEL_HTML,
+    path.join(__dirname, 'queue-panel.html'),
+    path.join(__dirname, '..', 'queue-panel.html'),
+  ].filter(Boolean);
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return fs.readFileSync(p, 'utf8');
+  }
+  return loadPanelHtml();
+}
+
 const TOOLS = [
   {
     name: 'babysit_panel',
@@ -128,6 +151,33 @@ const TOOLS = [
         content: [{ type: 'text', text: online ? 'Babysit panel ready. Use the interactive panel inside the app to toggle sessions with one click.' : 'Babysit daemon is offline. Start it with: agy-babysit daemon' }],
         structuredContent: structured,
         _meta: { ui: { resourceUri: APP_URI } },
+      };
+    },
+  },
+  {
+    name: 'queue_panel',
+    title: 'Open Queue Panel',
+    description: 'Open the interactive Queue control panel. Lists all scheduled session queue items and lets the user create, run, cancel, or remove them with one click. Available in the side pane, left sidebar, and inline in chat.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        conversationId: { type: 'string', description: 'Optional conversation ID to highlight as current' },
+        title: { type: 'string', description: 'Optional title for current conversation' },
+      },
+    },
+    _meta: QUEUE_PANEL_META,
+    handler: async (args) => {
+      const online = await isDaemonOnline();
+      const currentConversationId = args?.conversationId || process.env.ANTIGRAVITY_CONVERSATION_ID || '';
+      const structured = {
+        daemonOnline: online,
+        currentConversationId,
+        title: args?.title || '',
+      };
+      return {
+        content: [{ type: 'text', text: online ? 'Queue panel ready. Use the interactive panel inside the app to manage scheduled queue items.' : 'Babysit daemon is offline. Start it with: agy-babysit daemon' }],
+        structuredContent: structured,
+        _meta: { ui: { resourceUri: QUEUE_APP_URI } },
       };
     },
   },
@@ -688,6 +738,16 @@ async function handleMessage(msg) {
           'com.google.antigravity/ui': { scrollable: true },
         },
       },
+      {
+        uri: QUEUE_APP_URI,
+        name: 'Queue Panel',
+        description: 'Interactive in-app Antigravity session queue panel',
+        mimeType: 'text/html;profile=mcp-app',
+        _meta: {
+          ui: { prefersBorder: false },
+          'com.google.antigravity/ui': { scrollable: true },
+        },
+      },
     ];
     if (id !== undefined) writeMessage(rpcResult(id, { resources }));
     return;
@@ -695,16 +755,16 @@ async function handleMessage(msg) {
 
   if (method === 'resources/read') {
     const uri = params?.uri;
-    if (uri !== APP_URI) {
+    if (uri !== APP_URI && uri !== QUEUE_APP_URI) {
       if (id !== undefined) writeMessage(rpcError(id, -32602, `Unknown resource: ${uri}`));
       return;
     }
-    const html = loadPanelHtml();
+    const html = uri === QUEUE_APP_URI ? loadQueuePanelHtml() : loadPanelHtml();
     if (id !== undefined) {
       writeMessage(rpcResult(id, {
         contents: [
           {
-            uri: APP_URI,
+            uri,
             mimeType: 'text/html;profile=mcp-app',
             text: html,
             _meta: {
